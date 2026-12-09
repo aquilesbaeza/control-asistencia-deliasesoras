@@ -44,13 +44,17 @@ const rangoIso=(f1,f2)=>{const r=[];let t=new Date(f1+"T00:00:00Z"),e=new Date(f
 const agregarIngreso=(n,p,f,bk)=>{const d=Number(f.slice(8)),nid=DATOS.asesoras.length;INGRESOS.push({n:n+(bk?" BK":""),d,p,id:nid});DATOS.asesoras.push({id:nid,nombre:n,punto:p,punto0:p,hent:"10:00",libre:2,ingreso:f,...(bk?{bk:true}:{})});reconstruir()};
 const cambiarPunto=(a,np)=>{if(np===a.punto)return;a.ph??=[{d:"0000-00-00",p:a.punto}];const u=a.ph[a.ph.length-1];if(u.d===HOY_ISO)u.p=np;else a.ph.push({d:HOY_ISO,p:np});const n=a.ph.length;if(n>=2&&a.ph[n-1].p===a.ph[n-2].p)a.ph.pop();if(a.ph.length===1)delete a.ph;a.punto=np};
 const comPuntos=()=>{const m1=iso(ANIO,MES,1),mN=iso(ANIO,MES,DIAS_MES),r=[];AS.forEach(a=>{if(!a.ph||a.ph.length<2)return;const t=[];a.ph.forEach((x,i)=>{const nx=a.ph[i+1];if(nx&&nx.d<=m1)return;if(x.d>mN)return;const d1=x.d<=m1?1:Number(x.d.slice(8)),d2=nx?Number(nx.d.slice(8))-1:DIAS_MES;if(d2>=d1)t.push(`del ${d1} al ${d2} en ${x.p||"sin punto"}`)});if(t.length>1)r.push(`Cambio de punto – ${nomX(a)}: ${t.join(" · ")}`)});return r};
+const quitarMarca=(id,f)=>{if(DATOS.marcas[f])delete DATOS.marcas[f][id]};
 const libreResuelto=(a,f)=>semanaIso(f).some(x=>x!==f&&DATOS.est[x]&&DATOS.est[x][a.id]===4);
-const libreTrabajado=(a,f,sm)=>{if(!libreAuto(a,f)||!(sm||tieneMarca(a.id,f)))return false;return !libreResuelto(a,f)};
+/* La semana tiene libre si algún día está en Libre, o si su día libre fijo quedó sin marca (libre, incapacidad o vacaciones). */
+const libreOk=(a,f)=>semanaIso(f).some(x=>{const e=DATOS.est[x]&&DATOS.est[x][a.id];if(e===4)return true;if(!libreAuto(a,x))return false;return !tieneMarca(a.id,x)&&(e==null||e===3||e===5)});
+const libreFalta=(a,f)=>libreAuto(a,f)&&!libreOk(a,f);
+const libreTrabajado=(a,f,sm)=>sm?(libreAuto(a,f)&&!libreResuelto(a,f)):(libreFalta(a,f)&&tieneMarca(a.id,f));
 /* Una sola persona libre por semana: deja un solo día libre (n) y el resto trabajado. */
 const fijarLibre=(a,n)=>{semanaIso(n).forEach(x=>{const e=(DATOS.est[x]??={}),v=e[a.id];
   if(x===n){if(libreAuto(a,x))delete e[a.id];else e[a.id]=4}
   else{if(v===4)delete e[a.id];if(libreAuto(a,x)&&e[a.id]==null)e[a.id]=1}})};
-const choquesLibre=()=>{const r=[];AS.forEach(a=>Object.keys(a.marcas).forEach(d=>{const f=iso(ANIO,MES,Number(d));if(libreTrabajado(a,f))r.push({a,d:Number(d)})}));return r};
+const choquesLibre=()=>{const r=[];AS.forEach(a=>{for(let d=1;d<=DIAS_MES;d++)if(libreFalta(a,iso(ANIO,MES,d)))r.push({a,d})});return r};
 let CAMB_AB=false;
 const cambiosLista=(f1,f2)=>{const r=[],dd=d=>`${Number(d.slice(8))}/${Number(d.slice(5,7))}`;AS.forEach(a=>{
   (a.ph||[]).forEach((x,i)=>{if(i&&x.d>=f1&&x.d<=f2)r.push(`Punto – ${nomX(a)}: de ${a.ph[i-1].p||"sin punto"} a ${x.p||"sin punto"} desde el ${dd(x.d)}`)});
@@ -329,8 +333,8 @@ const hcorta=h=>{const[H,M]=h.split(":").map(Number);return `${H%12||12}:${Strin
 function celda(a,d){
   if(d<1||d>DIAS_MES)return `<td class="fuera"></td>`;
   const sel=d===SEL?" sel":"", m=a.marcas[d], c=a.estatus[d], at=`data-cel="${a.id}:${d}"`;
-  if(m){const al=alertasCelda(a,d),tt=al.some(x=>x.k==="tarde");
-    return `<td ${at} class="${sel}${tt?" tard":""}" style="background:var(--s1)"><b>${m.e?hcorta(m.e):"—"}</b><i>${m.s?hcorta(m.s):"—"}</i>${al.map(x=>x.k==="tarde"?"<u>Tardía</u>":`<u class="lcx">${x.c}</u>`).join("")}</td>`}
+  if(m){const al=alertasCelda(a,d),tt=al.some(x=>x.k==="tarde"),sa=al.some(x=>x.k==="sal");
+    return `<td ${at} class="${sel}${tt?" tard":""}${sa?" sant":""}" style="background:var(--s1)"><b>${m.e?hcorta(m.e):"—"}</b><i>${m.s?hcorta(m.s):"—"}</i>${al.filter(x=>x.k!=="libre").map(x=>x.k==="tarde"?"<u>Tardía</u>":x.k==="sal"?"<u>Salió antes</u>":`<u class="lcx">${x.c}</u>`).join("")}</td>`}
   if(c&&c!==1){const t={2:"Ausencia",3:"Incapac.",4:"Libre",5:"Vacac."}[c];return `<td ${at} class="${sel} st" style="background:var(--s${c})">${t}</td>`}
   return `<td ${at} class="${sel} vac">${d<=HOY?"—":""}</td>`;
 }
@@ -342,7 +346,7 @@ function vBit(){
     const fecha=d=>new Date(Date.UTC(ANIO,MES,d)).getUTCDate();
     const mesDe=d=>d<1?"nov":d>DIAS_MES?"ene":"";
     const cab=dias.map((d,i)=>`<th class="${d===SEL?"sel":""}${d===HOY?" hoy":""}" data-sel="${d>=1&&d<=DIAS_MES?d:""}"><span>${DL[i]}</span><b>${fecha(d)}</b></th>`).join("");
-    const filas=AS.map(a=>`<tr><th class="nm" data-nm="${a.id}"><b>${nomH(a)}</b><small>${ptoH(a)}</small></th>${dias.map(d=>celda(a,d)).join("")}</tr>`).join("");
+    const pend=choquesLibre(),filas=AS.map(a=>{const pl=pend.find(x=>x.a===a&&dias.includes(x.d));return `<tr><th class="nm" data-nm="${a.id}"><b>${nomH(a)}</b><small>${ptoH(a)}</small>${pl?`<u class="alb" data-al="${a.id}:${pl.d}">Asignar libre</u>`:""}</th>${dias.map(d=>celda(a,d)).join("")}</tr>`}).join("");
     const fin=Math.min(l0+6,DIAS_MES), ini=Math.max(l0,1);
     cuerpo=`${avisoCambios()}${wkNav(l0)}
     <div class="wk" tabindex="0" aria-label="Bitácora de la semana"><table><thead><tr><th class="nm">Nombre y punto</th>${cab}</tr></thead><tbody>${filas}</tbody></table></div>
@@ -398,9 +402,9 @@ function pintarHoja(){
   let det="";
   if(c===2)det=`<p class="mut" style="margin:6px 0"><b>Ausencia:</b> ${fT}.</p>`;
   else if(c===3||c===5)det=`<div class="dos"><div class="campo"><label for="r1">Del</label><input id="r1" type="date" value="${HOJA.f1||HOJA.f}"></div><div class="campo"><label for="r2">Hasta</label><input id="r2" type="date" value="${HOJA.f2||HOJA.f1||HOJA.f}"></div></div>`;
-  else if(c===4){const op=diasLibreValidos(a,HOJA.f),cho=m.e||m.s,pend=libreTrabajado(a,HOJA.f);
-    if(cho&&!pend)det=`<p class="mut" style="margin:6px 0"><b>Este día tiene marca.</b> Al guardar se te pide confirmar el reemplazo de la marca por Libre.</p>`;
-    else det=`<div class="campo"><label for="rl">${cho?"Pasa el libre a (misma semana)":"Día libre (misma semana)"}</label><select id="rl">${cho?`<option value="">Elige el día…</option>`:""}${op.map(x=>`<option value="${x}" ${(HOJA.fl||(cho?"":HOJA.f))===x?"selected":""} ${cho&&x===HOJA.f?"disabled":""}>${SEMLARGO[isoDow(x)]} ${Number(x.slice(8))}${x===HOJA.f?" (este día)":""}</option>`).join("")}</select></div>${cho&&op.filter(x=>x!==HOJA.f).length===0?'<p class="mut" style="margin:6px 0">No hay otro día sin marca esta semana.</p>':""}`}
+  else if(c===4){const op=diasLibreValidos(a,HOJA.f),cho=m.e||m.s,pend=libreFalta(a,HOJA.f);
+    if(cho&&!pend)det=`<p class="mut" style="margin:6px 0">Este día tiene marca. Al guardar queda como Libre.</p>`;
+    else det=`<div class="campo"><label for="rl">${pend?"Asigna el libre (misma semana)":"Día libre (misma semana)"}</label><select id="rl">${pend&&cho?`<option value="">Elige el día…</option>`:""}${op.map(x=>`<option value="${x}" ${(HOJA.fl||(pend&&cho?"":HOJA.f))===x?"selected":""}>${SEMLARGO[isoDow(x)]} ${Number(x.slice(8))}${x===HOJA.f?(cho?" (este día, reemplaza la marca)":" (este día)"):""}</option>`).join("")}</select></div>`}
   const avs=alertasCelda(a,HOJA.d).map(x=>`<div class="avs">${esc(x.t)}</div>`).join("");
   h.innerHTML=`<div class="asa"></div><button class="btn xcl" data-act="cerrarhoja" aria-label="Cerrar" title="Cerrar">✕</button><h2 class="h2">${nomH(a)}</h2><p class="mut">${ptoH(a)} · ${fT}</p>
     ${avs}${horas}${det}
@@ -409,7 +413,7 @@ function pintarHoja(){
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-act="borrarcel" aria-label="Borrar lo de este día" title="Borrar lo de este día" style="margin-right:auto">${TRASH}</button><button class="btn" data-act="guardarcel">Guardar</button></div>`;
   h.classList.add("on");$("vel").classList.add("on");
 }
-function abrirCelda(id,d){const f=iso(ANIO,MES,d),e=DATOS.est[f]&&DATOS.est[f][id],au=AX[id].estatus&&AX[id].estatus[d];HOJA={id,d,f,c0:e==null?null:e,c:libreTrabajado(AX[id],f)?4:(e!=null?e:((au===4||libreAuto(AX[id],f))?4:null))};pintarHoja()}
+function abrirCelda(id,d){const f=iso(ANIO,MES,d),e=DATOS.est[f]&&DATOS.est[f][id],au=AX[id].estatus&&AX[id].estatus[d];HOJA={id,d,f,c0:e==null?null:e,c:libreFalta(AX[id],f)?4:(e!=null?e:((au===4||libreAuto(AX[id],f))?4:null))};pintarHoja()}
 
 /* ---------- Excel ---------- */
 const hz=h=>h?ampm(h):"";
@@ -508,6 +512,7 @@ document.addEventListener("click",e=>{
   if(e.target.closest("[data-restoc]")){OCULTOS.length=0;pintar();return}
   const rn=e.target.closest("[data-rename]");if(rn){const q=AX[rn.dataset.rename],v=prompt("Corregir nombre",q.nombre);if(v!=null&&v.trim()){q.nombre=v.trim().toUpperCase();reconstruir();toast("Nombre corregido")}pintar();return}
   if(e.target.closest("[data-cambab]")){CAMB_AB=!CAMB_AB;pintar();return}
+  const al=e.target.closest("[data-al]");if(al){const[i,d]=al.dataset.al.split(":").map(Number);abrirCelda(i,d);return}
   const nm=e.target.closest("[data-nm]");if(nm){HOJA={tipo:"baja",pre:Number(nm.dataset.nm)};pintarHoja();return}
   const cel=e.target.closest("[data-cel]");if(cel){const[i,d]=cel.dataset.cel.split(":").map(Number);abrirCelda(i,d);return}
   const sd=e.target.closest("[data-sel]");if(sd&&sd.dataset.sel){SEL=Number(sd.dataset.sel);pintar();return}
@@ -528,14 +533,15 @@ document.addEventListener("click",e=>{
     case"cerrarhoja":HOJA=null;pintarHoja();break;
     case"guardarcel":{leerHoja();const{id,f,c}=HOJA,a=AX[id];
       if(c==null||c===1){setMarca(id,f,"e",HOJA.e||"");setMarca(id,f,"s",HOJA.s||"");setEst(id,f,c)}
-      else if(c===2)setEst(id,f,2);
-      else if(c===3||c===5){const f1=HOJA.f1||f,f2=HOJA.f2||f1;if(f2<f1){toast("La fecha final es antes que la inicial");break}rangoIso(f1,f2).forEach(x=>setEst(id,x,c))}
-      else if(c===4){const cho=tieneMarca(id,f);
-        if(cho&&libreTrabajado(a,f)){const n=HOJA.fl;if(!n){toast("Elige el día libre de esa semana");break}fijarLibre(a,n)}
-        else if(cho){if(!confirm("Este día tiene una marca. ¿Reemplazarla por Libre?"))break;if(DATOS.marcas[f])delete DATOS.marcas[f][id];fijarLibre(a,f)}
-        else fijarLibre(a,HOJA.fl||f)}
+      else if(c===2){quitarMarca(id,f);setEst(id,f,2)}
+      else if(c===3||c===5){const f1=HOJA.f1||f,f2=HOJA.f2||f1;if(f2<f1){toast("La fecha final es antes que la inicial");break}rangoIso(f1,f2).forEach(x=>{quitarMarca(id,x);setEst(id,x,c)})}
+      else if(c===4){const cho=tieneMarca(id,f),pend=libreFalta(a,f);
+        if(cho&&pend&&!HOJA.fl){toast("Elige el día libre de esa semana");break}
+        const n=(cho&&!pend)?f:(HOJA.fl||f);
+        if(n===f)quitarMarca(id,f);
+        fijarLibre(a,n)}
       if(DATOS.marcas[f]&&DATOS.marcas[f][id]&&!DATOS.marcas[f][id].e&&!DATOS.marcas[f][id].s)delete DATOS.marcas[f][id];
-      HOJA=null;pintarHoja();reconstruir();toast(libreTrabajado(a,f)?"Guardado. Falta asignar el libre de esa semana":"Guardado");pintar();break}
+      HOJA=null;pintarHoja();reconstruir();toast(libreFalta(a,f)?"Guardado. Falta asignar el libre de esa semana":"Guardado");pintar();break}
     case"borrarcel":{leerHoja();const{id,f,c}=HOJA,f1=HOJA.f1||f,f2=HOJA.f2||f1;if((c===3||c===5)&&f2>f1){const fx=x=>`${Number(x.slice(8))}/${Number(x.slice(5,7))}`;if(!confirm(`¿Borrar ${ESTATUS[c]} del ${fx(f1)} al ${fx(f2)}?`))break;rangoIso(f1,f2).forEach(x=>{if(DATOS.est[x]&&DATOS.est[x][id]===c)delete DATOS.est[x][id]});HOJA=null;pintarHoja();reconstruir();toast("Borrado");pintar();break}if(!confirm("¿Borrar la marca y el estatus de este día?"))break;if(DATOS.marcas[f])delete DATOS.marcas[f][id];if(DATOS.est[f])delete DATOS.est[f][id];HOJA=null;pintarHoja();reconstruir();toast("Borrado");pintar();break}
     case"nuevoing":HOJA={tipo:"ing"};pintarHoja();break;
     case"nuevabaja":HOJA={tipo:"baja",pre:act.dataset.pre!=null?Number(act.dataset.pre):null};pintarHoja();break;
