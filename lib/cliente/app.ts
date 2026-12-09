@@ -314,12 +314,15 @@ function vBit(){
     cuerpo=`<p class="mut">Horario por defecto: lunes a domingo, con el martes libre. Toca una persona para corregir punto, entrada, salida (por defecto 7:00 p. m.) y libre. Va en el orden de las zonas.</p>
     ${AS.map(a=>{const bk=ES_BK(a),cam=CAMB[a.id],ab=HEXP.has(a.id);
       const lista=(a.punto&&!PUNTOS.includes(a.punto))?[a.punto,...PUNTOS]:PUNTOS;
-      const pts=`<option value="" ${a.punto?"":"selected"}>(Sin punto)</option>`+lista.map(x=>`<option value="${esc(x)}" ${x===a.punto?"selected":""}>${esc(x)}</option>`).join("");
-      return `<div class="card hf3 ${ab?"ab":""}"><button class="hn" data-hx="${a.id}" aria-expanded="${ab}"><b>${nomH(a)}</b>${I.chev}</button>
-      ${ab?`<div class="hc"><div class="hl1"><div class="hq"><small>Punto</small>${bk||cam||!a.punto?`<select data-hp="${a.id}" aria-label="Punto">${pts}</select>`:`<div style="display:flex;gap:6px;align-items:center"><span class="hp1">${esc(a.punto)}</span><button class="btn chico" data-cp="${a.id}">Cambiar</button></div>`}</div><div class="hq lib"><small>Libre</small><select data-hl="${a.id}" aria-label="Día libre">${SEMLARGO.map((n,i)=>`<option value="${i}" ${a.libre===i?"selected":""}>${n}</option>`).join("")}</select></div></div>
-      ${a.ph&&a.ph.length>1?`<span class="mut cb">Cambió de punto el ${a.ph[a.ph.length-1].d.slice(8)}/${a.ph[a.ph.length-1].d.slice(5,7)} (antes: ${esc(a.ph[a.ph.length-2].p)||"sin punto"})</span>`:""}
-      <label style="display:flex;gap:10px;align-items:center;font-weight:700;font-size:14px"><input type="checkbox" data-hbk="${a.id}" ${a.bk?"checked":""} style="width:22px;height:22px"> Es backup <i class="bkc">BK</i></label>
-      <div class="hl2"><div class="mini">Entrada${selHora("he:"+a.id,a.hent)}</div><div class="mini">Salida${selHora("hs:"+a.id,a.hsal||"19:00")}</div></div><button class="rojo" data-act="nuevabaja" data-pre="${a.id}">${TRASH}Baja</button></div>`:""}</div>`
+      const pts=`<option value="" ${a.punto?"":"selected"}>(Sin punto)</option>`+lista.map(x=>`<option value="${esc(x)}" ${x===a.punto?"selected":""}>${esc(x)}</option>`).join("")+`<option value="__nuevo">＋ Agregar punto nuevo…</option>`;
+      return `<div class="card hf3 ${ab?"ab":""}"><div class="hrow"><button class="hn" data-hx="${a.id}" aria-expanded="${ab}"><b>${nomH(a)}</b>${I.chev}</button><button class="btn" data-cp="${a.id}" aria-label="Cambiar punto">Cambiar</button><button class="rojo ico" data-act="nuevabaja" data-pre="${a.id}" aria-label="Dar de baja" title="Dar de baja">${TRASH}</button></div>
+      ${ab?`<div class="hc"><div class="hl4">
+        <div class="hq p"><small>Punto</small>${cam||!a.punto?`<select data-hp="${a.id}" aria-label="Punto">${pts}</select>`:`<span class="ptx">${esc(a.punto)}</span>`}</div>
+        <div class="hq t"><small>Entrada</small>${selHora("he:"+a.id,a.hent)}</div>
+        <div class="hq t"><small>Salida</small>${selHora("hs:"+a.id,a.hsal||"19:00")}</div>
+        <div class="hq lib"><small>Libre</small><select data-hl="${a.id}" aria-label="Día libre">${SEMLARGO.map((n,i)=>`<option value="${i}" ${a.libre===i?"selected":""}>${n}</option>`).join("")}</select></div></div>
+        ${a.ph&&a.ph.length>1?`<span class="mut cb">Cambió de punto el ${a.ph[a.ph.length-1].d.slice(8)}/${a.ph[a.ph.length-1].d.slice(5,7)} (antes: ${esc(a.ph[a.ph.length-2].p)||"sin punto"})</span>`:""}
+        <label style="display:flex;gap:10px;align-items:center;font-weight:700;font-size:14px"><input type="checkbox" data-hbk="${a.id}" ${a.bk?"checked":""} style="width:22px;height:22px"> Es backup <i class="bkc">BK</i></label></div>`:""}</div>`
     }).join("")}<button class="btn" data-act="nuevoing"><b>＋</b> Ingreso</button>`;
   }
   return top("Marcas",`${SEMLARGO[hoyD.getDay()]} ${hoyD.getDate()} de ${MESES[hoyD.getMonth()].toLowerCase()} de ${hoyD.getFullYear()}`)+`<div class="scroll">
@@ -461,7 +464,7 @@ document.addEventListener("click",e=>{
   const cel=e.target.closest("[data-cel]");if(cel){const[i,d]=cel.dataset.cel.split(":").map(Number);abrirCelda(i,d);return}
   const sd=e.target.closest("[data-sel]");if(sd&&sd.dataset.sel){SEL=Number(sd.dataset.sel);pintar();return}
   const wk=e.target.closest("[data-wk]");if(wk){moverSel(Number(wk.dataset.wk));pintar();return}
-  const cp=e.target.closest("[data-cp]");if(cp){CAMB[cp.dataset.cp]=true;pintar();return}
+  const cp=e.target.closest("[data-cp]");if(cp){CAMB[cp.dataset.cp]=true;HEXP.add(Number(cp.dataset.cp));pintar();return}
   const bv=e.target.closest("[data-bv]");if(bv){BV=bv.dataset.bv;pintar();return}
   const ab=e.target.closest("[data-ab]");if(ab){INC.abre[ab.dataset.ab]=!INC.abre[ab.dataset.ab];pintar();return}
   const ck=e.target.closest("[data-ck]");if(ck&&!ck.disabled){INC.no[ck.dataset.ck]=!INC.no[ck.dataset.ck];pintar();return}
@@ -508,7 +511,7 @@ document.addEventListener("change",e=>{
   if(t.id==="archivos"){const fs=[...t.files];t.value="";procesarArchivos(fs);return}
   if(t.id==="fcap"&&t.value){FECHA_CAP=t.value;pintar();return}
   if("jump"in ds&&t.value){const[y,m,d]=t.value.split("-").map(Number);irAFecha(y,m-1,d);pintar();return}
-  if(ds.hp){cambiarPunto(AX[ds.hp],t.value);CAMB[ds.hp]=false;reconstruir();toast("Punto cambiado");pintar();return}
+  if(ds.hp){let nv=t.value;if(nv==="__nuevo"){nv=(prompt("Nombre del punto nuevo")||"").trim().toUpperCase();if(!nv){pintar();return}}cambiarPunto(AX[ds.hp],nv);CAMB[ds.hp]=false;reconstruir();toast("Punto cambiado");pintar();return}
   if(ds.hbk){const q=AX[ds.hbk];if(t.checked)q.bk=true;else delete q.bk;reconstruir();toast("Guardado");pintar();return}
   if(ds.hl){AX[ds.hl].libre=Number(t.value);reconstruir();toast("Día libre guardado")}
   if(t.id==="fa"){form.asesora=t.value===""?null:Number(t.value);pintar()}

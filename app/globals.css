@@ -265,3 +265,14 @@ button.chip{border:0;cursor:pointer;font-weight:800}
 
 .sh{gap:8px!important}.sh .orig,.sh .pill,.sh svg{flex:none}.sh b{font-size:16px!important}
 .orig.x{display:inline-block;width:auto;height:auto;padding:3px 9px;font-size:11px;font-weight:800;border-radius:99px;white-space:nowrap}.orig.x:hover{background:#E9E6F8}
+
+.hrow{display:flex;align-items:center;gap:6px;padding-right:10px}.hrow .hn{flex:1;min-width:0}
+.hrow .btn{min-height:30px;padding:4px 10px;font-size:12px}
+.rojo.ico{min-height:30px;width:32px;padding:0;border-radius:10px}.rojo.ico svg{width:15px;height:15px}
+.hl4{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end}
+.hl4 .hq{flex:0 0 auto}.hl4 .hq.p{flex:1 1 92px;min-width:92px}.hl4 .hq.t{width:92px}.hl4 .hq.lib{width:78px}
+.hl4 .hq.lib select{font-size:12.5px;padding:7px 2px;text-align:center;text-align-last:center;appearance:none;-webkit-appearance:none}
+.hl4 .h3{width:100%}.hl4 .h3 select{font-size:13px!important;padding:7px 0!important}
+.ptx{font-weight:700;font-size:12.5px;line-height:1.15;display:block;padding:4px 0;overflow-wrap:anywhere}
+.hq small{font-size:11px}
+.hl4 .hq.p{flex:1 1 60px;min-width:60px}.hl4 .hq.t{width:86px}.hl4 .hq.lib{width:66px}.hl4 .hq.lib select{font-size:12px;padding:7px 0}.hl4 .h3 select{font-size:12.5px!important}
