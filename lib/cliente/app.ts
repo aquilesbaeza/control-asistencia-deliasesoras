@@ -45,7 +45,7 @@ const agregarIngreso=(n,p,f,bk)=>{const d=Number(f.slice(8)),nid=DATOS.asesoras.
 const cambiarPunto=(a,np)=>{if(np===a.punto)return;a.ph??=[{d:"0000-00-00",p:a.punto}];const u=a.ph[a.ph.length-1];if(u.d===HOY_ISO)u.p=np;else a.ph.push({d:HOY_ISO,p:np});const n=a.ph.length;if(n>=2&&a.ph[n-1].p===a.ph[n-2].p)a.ph.pop();if(a.ph.length===1)delete a.ph;a.punto=np};
 const comPuntos=()=>{const m1=iso(ANIO,MES,1),mN=iso(ANIO,MES,DIAS_MES),r=[];AS.forEach(a=>{if(!a.ph||a.ph.length<2)return;const t=[];a.ph.forEach((x,i)=>{const nx=a.ph[i+1];if(nx&&nx.d<=m1)return;if(x.d>mN)return;const d1=x.d<=m1?1:Number(x.d.slice(8)),d2=nx?Number(nx.d.slice(8))-1:DIAS_MES;if(d2>=d1)t.push(`del ${d1} al ${d2} en ${x.p||"sin punto"}`)});if(t.length>1)r.push(`Cambio de punto – ${nomX(a)}: ${t.join(" · ")}`)});return r};
 const libreResuelto=(a,f)=>semanaIso(f).some(x=>x!==f&&DATOS.est[x]&&DATOS.est[x][a.id]===4);
-const libreTrabajado=(a,f,sm)=>{if(!libreAuto(a,f)||!(sm||tieneMarca(a.id,f)))return false;const e=DATOS.est[f]&&DATOS.est[f][a.id];return (e==null||e===1)&&!libreResuelto(a,f)};
+const libreTrabajado=(a,f,sm)=>{if(!libreAuto(a,f)||!(sm||tieneMarca(a.id,f)))return false;return !libreResuelto(a,f)};
 /* Una sola persona libre por semana: deja un solo día libre (n) y el resto trabajado. */
 const fijarLibre=(a,n)=>{semanaIso(n).forEach(x=>{const e=(DATOS.est[x]??={}),v=e[a.id];
   if(x===n){if(libreAuto(a,x))delete e[a.id];else e[a.id]=4}
