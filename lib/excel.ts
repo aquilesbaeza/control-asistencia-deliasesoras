@@ -1,0 +1,151 @@
+import ExcelJS from "exceljs";
+
+export interface EntradaExcel {
+  titulo: string; // "Diciembre 2026"
+  diasMes: number;
+  /** Letra del día de la semana de cada día del mes (L K M J V S D). */
+  letras: string[];
+  filas: { punto: string; nombre: string; codigos: (number | null)[] }[]; // un código 1–5 por día
+  notas: { titulo: string; lineas: string[] }[];
+}
+
+// Mismos colores que la app: 1 Asistencia, 2 Ausencia, 3 Incapacidad, 4 Libre, 5 Vacaciones.
+const COLOR = ["", "CFE8C4", "F6B9A2", "FFE24A", "C9CACC", "7FD3F0"];
+
+export async function crearExcel(e: EntradaExcel): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(e.titulo.slice(0, 31), { views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
+  const c0 = 3; // los días empiezan en la columna C
+  const cT = c0 + e.diasMes; // totales después del último día
+  ws.getColumn(1).width = 22;
+  ws.getColumn(2).width = 38;
+  for (let d = 0; d < e.diasMes; d++) ws.getColumn(c0 + d).width = 4;
+  for (let k = 0; k < 5; k++) ws.getColumn(cT + k).width = 5;
+
+  const cab = (r: number, fondo: string, color = "1D2326") => {
+    ws.getRow(r).eachCell({ includeEmpty: true }, (c) => {
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF" + fondo } };
+      c.font = { bold: true, color: { argb: "FF" + color } };
+      c.alignment = { horizontal: "center", vertical: "middle" };
+    });
+  };
+  ws.getCell(1, 1).value = "PUNTO";
+  ws.getCell(1, 2).value = "NOMBRE";
+  for (let d = 1; d <= e.diasMes; d++) ws.getCell(1, c0 + d - 1).value = d;
+  for (let k = 1; k <= 5; k++) ws.getCell(1, cT + k - 1).value = k;
+  ws.getCell(2, 2).value = e.titulo.toUpperCase();
+  for (let d = 1; d <= e.diasMes; d++) ws.getCell(2, c0 + d - 1).value = e.letras[d - 1];
+  ws.mergeCells(2, cT, 2, cT + 4);
+  ws.getCell(2, cT).value = "Totales";
+  cab(1, "92D050");
+  cab(2, "548235", "FFFFFF");
+
+  e.filas.forEach((f, i) => {
+    const r = 3 + i;
+    ws.getCell(r, 1).value = f.punto;
+    ws.getCell(r, 2).value = f.nombre;
+    f.codigos.forEach((v, d) => {
+      const c = ws.getCell(r, c0 + d);
+      if (v) c.value = v;
+      c.alignment = { horizontal: "center" };
+    });
+    const a = ws.getCell(r, c0).address, z = ws.getCell(r, c0 + e.diasMes - 1).address;
+    for (let k = 1; k <= 5; k++) {
+      const c = ws.getCell(r, cT + k - 1);
+      c.value = { formula: `COUNTIF(${a}:${z},${k})`, result: f.codigos.filter((x) => x === k).length };
+      c.alignment = { horizontal: "center" };
+      c.font = { bold: true };
+    }
+  });
+  const ultima = 2 + Math.max(1, e.filas.length);
+  // El color sale solo del número: si Nuria cambia 1 por 2, la celda cambia de color y el número se esconde.
+  const rango = `${ws.getCell(3, c0).address}:${ws.getCell(ultima, c0 + e.diasMes - 1).address}`;
+  ws.addConditionalFormatting({
+    ref: rango,
+    rules: [1, 2, 3, 4, 5].map((k) => ({
+      type: "cellIs" as const,
+      operator: "equal" as const,
+      formulae: [String(k)],
+      priority: k,
+      style: { fill: { type: "pattern" as const, pattern: "solid" as const, bgColor: { argb: "FF" + COLOR[k] } }, font: { color: { argb: "FF" + COLOR[k] } } },
+    })),
+  });
+  for (let k = 1; k <= 5; k++) {
+    const t = ws.getCell(1, cT + k - 1);
+    t.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF" + COLOR[k] } };
+  }
+
+  // Notas debajo de la tabla.
+  let r = ultima + 2;
+  for (const n of e.notas) {
+    ws.getCell(r, 1).value = n.titulo;
+    ws.getCell(r, 1).font = { bold: true, color: { argb: "FF1F6FB5" } };
+    r++;
+    for (const l of n.lineas) ws.getCell(r++, 1).value = l;
+    r++;
+  }
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+export interface EntradaSemana {
+  titulo: string; // "Marcas 7–13 dic 2026"
+  dias: string[]; // "L 7", "K 8", ...
+  filas: {
+    punto: string;
+    nombre: string;
+    celdas: { e: string; s: string; codigo: number | null; tardia: boolean }[]; // e y s ya en formato "8:44 AM"
+  }[];
+}
+
+/** Marcas de una semana: una pareja de columnas Entrada / Salida por día, con los mismos colores del Excel. */
+export async function crearExcelSemana(e: EntradaSemana): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(e.titulo.slice(0, 31), { views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
+  ws.getColumn(1).width = 22;
+  ws.getColumn(2).width = 38;
+  e.dias.forEach((_, i) => {
+    ws.getColumn(3 + i * 2).width = 11;
+    ws.getColumn(4 + i * 2).width = 11;
+  });
+  const fondo = (c: ExcelJS.Cell, argb: string, color = "1D2326", bold = true) => {
+    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF" + argb } };
+    c.font = { bold, color: { argb: "FF" + color } };
+    c.alignment = { horizontal: "center", vertical: "middle" };
+  };
+  ws.getCell(1, 1).value = "PUNTO";
+  ws.getCell(1, 2).value = "NOMBRE";
+  fondo(ws.getCell(1, 1), "92D050");
+  fondo(ws.getCell(1, 2), "92D050");
+  fondo(ws.getCell(2, 1), "548235", "FFFFFF");
+  fondo(ws.getCell(2, 2), "548235", "FFFFFF");
+  ws.getCell(2, 2).value = e.titulo;
+  e.dias.forEach((d, i) => {
+    ws.mergeCells(1, 3 + i * 2, 1, 4 + i * 2);
+    ws.getCell(1, 3 + i * 2).value = d;
+    fondo(ws.getCell(1, 3 + i * 2), "92D050");
+    ws.getCell(2, 3 + i * 2).value = "Entrada";
+    ws.getCell(2, 4 + i * 2).value = "Salida";
+    fondo(ws.getCell(2, 3 + i * 2), "548235", "FFFFFF");
+    fondo(ws.getCell(2, 4 + i * 2), "548235", "FFFFFF");
+  });
+  const NOMBRE = ["", "Asistencia", "Ausencia", "Incapacidad", "Libre", "Vacaciones"];
+  e.filas.forEach((f, r) => {
+    const fila = 3 + r;
+    ws.getCell(fila, 1).value = f.punto;
+    ws.getCell(fila, 2).value = f.nombre;
+    f.celdas.forEach((c, i) => {
+      const a = ws.getCell(fila, 3 + i * 2), b = ws.getCell(fila, 4 + i * 2);
+      if (c.e || c.s) {
+        a.value = c.e || "—";
+        b.value = c.s || "—";
+        fondo(a, COLOR[1], c.tardia ? "B3171F" : "1D2326", c.tardia);
+        fondo(b, COLOR[1], "1D2326", false);
+      } else if (c.codigo && c.codigo !== 1) {
+        ws.mergeCells(fila, 3 + i * 2, fila, 4 + i * 2);
+        a.value = NOMBRE[c.codigo];
+        fondo(a, COLOR[c.codigo]);
+      }
+    });
+  });
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
