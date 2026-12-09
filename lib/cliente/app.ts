@@ -46,8 +46,10 @@ const cambiarPunto=(a,np)=>{if(np===a.punto)return;a.ph??=[{d:"0000-00-00",p:a.p
 const comPuntos=()=>{const m1=iso(ANIO,MES,1),mN=iso(ANIO,MES,DIAS_MES),r=[];AS.forEach(a=>{if(!a.ph||a.ph.length<2)return;const t=[];a.ph.forEach((x,i)=>{const nx=a.ph[i+1];if(nx&&nx.d<=m1)return;if(x.d>mN)return;const d1=x.d<=m1?1:Number(x.d.slice(8)),d2=nx?Number(nx.d.slice(8))-1:DIAS_MES;if(d2>=d1)t.push(`del ${d1} al ${d2} en ${x.p||"sin punto"}`)});if(t.length>1)r.push(`Cambio de punto – ${nomX(a)}: ${t.join(" · ")}`)});return r};
 const quitarMarca=(id,f)=>{if(DATOS.marcas[f])delete DATOS.marcas[f][id]};
 const libreResuelto=(a,f)=>semanaIso(f).some(x=>x!==f&&DATOS.est[x]&&DATOS.est[x][a.id]===4);
-/* La semana tiene libre si algún día está en Libre, o si su día libre fijo quedó sin marca (libre, incapacidad o vacaciones). */
-const libreOk=(a,f)=>semanaIso(f).some(x=>{const e=DATOS.est[x]&&DATOS.est[x][a.id];if(e===4)return true;if(!libreAuto(a,x))return false;return !tieneMarca(a.id,x)&&(e==null||e===3||e===5)});
+/* La semana tiene libre si algún día está en Libre (o su día libre fijo quedó vacío); o si toda la semana es incapacidad/vacaciones. */
+const libreOk=(a,f)=>{const sem=semanaIso(f),es=x=>DATOS.est[x]&&DATOS.est[x][a.id];
+  if(sem.some(x=>es(x)===4||(libreAuto(a,x)&&!tieneMarca(a.id,x)&&es(x)==null)))return true;
+  return sem.filter(x=>!libreAuto(a,x)).every(x=>(es(x)===3||es(x)===5)&&!tieneMarca(a.id,x))};
 const libreFalta=(a,f)=>libreAuto(a,f)&&!libreOk(a,f);
 const libreTrabajado=(a,f,sm)=>sm?(libreAuto(a,f)&&!libreResuelto(a,f)):(libreFalta(a,f)&&tieneMarca(a.id,f));
 /* Una sola persona libre por semana: deja un solo día libre (n) y el resto trabajado. */
