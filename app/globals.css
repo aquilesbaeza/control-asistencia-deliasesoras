@@ -278,3 +278,5 @@ button.chip{border:0;cursor:pointer;font-weight:800}
 .hl4 .hq.p{flex:1 1 60px;min-width:60px}.hl4 .hq.t{width:86px}.hl4 .hq.lib{width:66px}.hl4 .hq.lib select{font-size:12px;padding:7px 0}.hl4 .h3 select{font-size:12.5px!important}
 
 .mr.cm .x{width:34px;height:34px;font-size:16px;color:#57585A}.mr.cm .x:hover{background:#E3ECEF}
+
+.stb{display:inline-block;font-style:normal;font-size:10.5px;font-weight:800;border-radius:99px;padding:2px 8px;margin-left:6px;color:#2B2C2E;vertical-align:middle;white-space:nowrap}

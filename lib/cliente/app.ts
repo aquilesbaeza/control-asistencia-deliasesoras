@@ -121,11 +121,14 @@ const listaMotor=()=>AS.map(a=>({id:String(a.id),nombre:a.nombre.replace(/^BK\s+
 const ctxMotor=()=>{const m={},h={};AS.forEach(a=>{const x=DATOS.marcas[FECHA_CAP]&&DATOS.marcas[FECHA_CAP][a.id];if(x)m[a.id]={entrada:x.e,salida:x.s};h[a.id]={entrada:horasDe(a,FECHA_CAP).e}});return{fecha:FECHA_CAP,marcasHoy:m,horarios:h}};
 const fdd=f=>`${Number(f.slice(8))}/${Number(f.slice(5,7))}`;
 
+const estatusDe=(a,f)=>{const e=DATOS.est[f]&&DATOS.est[f][a.id];if(e!=null)return e;if(tieneMarca(a.id,f))return 1;return libreAuto(a,f)?4:null};
 function tablaFotos(){
-  const dm=DATOS.marcas[FECHA_CAP]||{};
-  const ne=AS.filter(a=>!(dm[a.id]&&dm[a.id].e)).length,ns=AS.filter(a=>!(dm[a.id]&&dm[a.id].s)).length;
+  const dm=DATOS.marcas[FECHA_CAP]||{}, st=a=>{const c=estatusDe(a,FECHA_CAP);return c!=null&&c!==1?c:null};
+  const sin=a=>st(a)!=null&&!tieneMarca(a.id,FECHA_CAP);
+  const ne=AS.filter(a=>!sin(a)&&!(dm[a.id]&&dm[a.id].e)).length,ns=AS.filter(a=>!sin(a)&&!(dm[a.id]&&dm[a.id].s)).length;
   const bx=ok=>ok?`<span style="display:inline-grid;place-items:center;width:20px;height:20px;border-radius:5px;background:#1AB5D0;color:#fff;font-weight:800;font-size:14px">✓</span>`:`<span style="display:inline-block;width:20px;height:20px;border-radius:5px;border:2px solid #57585A;box-sizing:border-box"></span>`;
-  return `<div class="card" style="padding:0;margin-top:10px;overflow:hidden"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#57585A;color:#fff;text-align:center"><th style="text-align:left;padding:8px 10px">Asesora</th><th style="padding:8px 6px">Entrada<br><small>faltan ${ne}</small></th><th style="padding:8px 6px">Salida<br><small>faltan ${ns}</small></th></tr></thead><tbody>${AS.map(a=>{const m=dm[a.id]||{};return `<tr style="border-top:1px solid #e6e8ea"><td style="padding:7px 10px">${nomH(a)}<small style="display:block;color:#57585A;font-size:11.5px">${ptoH(a)||"&nbsp;"}</small></td><td style="text-align:center">${bx(!!m.e)}</td><td style="text-align:center">${bx(!!m.s)}</td></tr>`}).join("")}</tbody></table></div>`;
+  const guion=`<span style="color:#9AA3A8;font-weight:700">—</span>`;
+  return `<div class="card" style="padding:0;margin-top:10px;overflow:hidden"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#57585A;color:#fff;text-align:center"><th style="text-align:left;padding:8px 10px">Asesora</th><th style="padding:8px 6px">Entrada<br><small>faltan ${ne}</small></th><th style="padding:8px 6px">Salida<br><small>faltan ${ns}</small></th></tr></thead><tbody>${AS.map(a=>{const m=dm[a.id]||{},c=st(a),x=sin(a);return `<tr style="border-top:1px solid #e6e8ea"><td style="padding:7px 10px">${nomH(a)}${c?`<i class="stb" style="background:var(--s${c})">${ESTATUS[c]}</i>`:""}<small style="display:block;color:#57585A;font-size:11.5px">${ptoH(a)||"&nbsp;"}</small></td><td style="text-align:center">${x?guion:bx(!!m.e)}</td><td style="text-align:center">${x?guion:bx(!!m.s)}</td></tr>`}).join("")}</tbody></table></div>`;
 }
 function vFot(){
   return top("Fotos","")+`<div class="scroll">
