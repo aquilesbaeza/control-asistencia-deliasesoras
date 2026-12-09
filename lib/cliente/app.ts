@@ -398,7 +398,9 @@ function pintarHoja(){
   let det="";
   if(c===2)det=`<p class="mut" style="margin:6px 0"><b>Ausencia:</b> ${fT}.</p>`;
   else if(c===3||c===5)det=`<div class="dos"><div class="campo"><label for="r1">Del</label><input id="r1" type="date" value="${HOJA.f1||HOJA.f}"></div><div class="campo"><label for="r2">Hasta</label><input id="r2" type="date" value="${HOJA.f2||HOJA.f1||HOJA.f}"></div></div>`;
-  else if(c===4){const op=diasLibreValidos(a,HOJA.f),cho=m.e||m.s;det=`<div class="campo"><label for="rl">${cho?"Pasa el libre a (misma semana)":"Día libre (misma semana)"}</label><select id="rl">${op.map(x=>`<option value="${x}" ${(HOJA.fl||(cho?"":HOJA.f))===x?"selected":""} ${cho&&x===HOJA.f?"disabled":""}>${SEMLARGO[isoDow(x)]} ${Number(x.slice(8))}${x===HOJA.f?" (este día)":""}</option>`).join("")}</select></div>${cho&&op.filter(x=>x!==HOJA.f).length===0?'<p class="mut" style="margin:6px 0">No hay otro día sin marca esta semana.</p>':""}`}
+  else if(c===4){const op=diasLibreValidos(a,HOJA.f),cho=m.e||m.s,pend=libreTrabajado(a,HOJA.f);
+    if(cho&&!pend)det=`<p class="mut" style="margin:6px 0"><b>Este día tiene marca.</b> Al guardar se te pide confirmar el reemplazo de la marca por Libre.</p>`;
+    else det=`<div class="campo"><label for="rl">${cho?"Pasa el libre a (misma semana)":"Día libre (misma semana)"}</label><select id="rl">${cho?`<option value="">Elige el día…</option>`:""}${op.map(x=>`<option value="${x}" ${(HOJA.fl||(cho?"":HOJA.f))===x?"selected":""} ${cho&&x===HOJA.f?"disabled":""}>${SEMLARGO[isoDow(x)]} ${Number(x.slice(8))}${x===HOJA.f?" (este día)":""}</option>`).join("")}</select></div>${cho&&op.filter(x=>x!==HOJA.f).length===0?'<p class="mut" style="margin:6px 0">No hay otro día sin marca esta semana.</p>':""}`}
   const avs=alertasCelda(a,HOJA.d).map(x=>`<div class="avs">${esc(x.t)}</div>`).join("");
   h.innerHTML=`<div class="asa"></div><button class="btn xcl" data-act="cerrarhoja" aria-label="Cerrar" title="Cerrar">✕</button><h2 class="h2">${nomH(a)}</h2><p class="mut">${ptoH(a)} · ${fT}</p>
     ${avs}${horas}${det}
@@ -528,7 +530,10 @@ document.addEventListener("click",e=>{
       if(c==null||c===1){setMarca(id,f,"e",HOJA.e||"");setMarca(id,f,"s",HOJA.s||"");setEst(id,f,c)}
       else if(c===2)setEst(id,f,2);
       else if(c===3||c===5){const f1=HOJA.f1||f,f2=HOJA.f2||f1;if(f2<f1){toast("La fecha final es antes que la inicial");break}rangoIso(f1,f2).forEach(x=>setEst(id,x,c))}
-      else if(c===4){const n=HOJA.fl||f;if(n===f&&tieneMarca(id,f)){toast("Ese día tiene marca: elige otro día de la semana");break}fijarLibre(a,n)}
+      else if(c===4){const cho=tieneMarca(id,f);
+        if(cho&&libreTrabajado(a,f)){const n=HOJA.fl;if(!n){toast("Elige el día libre de esa semana");break}fijarLibre(a,n)}
+        else if(cho){if(!confirm("Este día tiene una marca. ¿Reemplazarla por Libre?"))break;if(DATOS.marcas[f])delete DATOS.marcas[f][id];fijarLibre(a,f)}
+        else fijarLibre(a,HOJA.fl||f)}
       if(DATOS.marcas[f]&&DATOS.marcas[f][id]&&!DATOS.marcas[f][id].e&&!DATOS.marcas[f][id].s)delete DATOS.marcas[f][id];
       HOJA=null;pintarHoja();reconstruir();toast(libreTrabajado(a,f)?"Guardado. Falta asignar el libre de esa semana":"Guardado");pintar();break}
     case"borrarcel":{leerHoja();const{id,f,c}=HOJA,f1=HOJA.f1||f,f2=HOJA.f2||f1;if((c===3||c===5)&&f2>f1){const fx=x=>`${Number(x.slice(8))}/${Number(x.slice(5,7))}`;if(!confirm(`¿Borrar ${ESTATUS[c]} del ${fx(f1)} al ${fx(f2)}?`))break;rangoIso(f1,f2).forEach(x=>{if(DATOS.est[x]&&DATOS.est[x][id]===c)delete DATOS.est[x][id]});HOJA=null;pintarHoja();reconstruir();toast("Borrado");pintar();break}if(!confirm("¿Borrar la marca y el estatus de este día?"))break;if(DATOS.marcas[f])delete DATOS.marcas[f][id];if(DATOS.est[f])delete DATOS.est[f][id];HOJA=null;pintarHoja();reconstruir();toast("Borrado");pintar();break}
