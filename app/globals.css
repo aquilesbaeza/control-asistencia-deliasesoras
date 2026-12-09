@@ -280,3 +280,5 @@ button.chip{border:0;cursor:pointer;font-weight:800}
 .mr.cm .x{width:34px;height:34px;font-size:16px;color:#57585A}.mr.cm .x:hover{background:#E3ECEF}
 
 .stb{display:inline-block;font-style:normal;font-size:10.5px;font-weight:800;border-radius:99px;padding:2px 8px;margin-left:6px;color:#2B2C2E;vertical-align:middle;white-space:nowrap}
+
+.wk td u.lcx{display:block;text-decoration:none;font-size:10px;font-weight:800;color:#8A5300;background:#FFF1D6;border:1px solid #E8C77A;border-radius:6px;margin:2px 3px 0;line-height:1.2;padding:1px 0}

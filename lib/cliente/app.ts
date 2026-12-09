@@ -309,8 +309,8 @@ const hcorta=h=>{const[H,M]=h.split(":").map(Number);return `${H%12||12}:${Strin
 function celda(a,d){
   if(d<1||d>DIAS_MES)return `<td class="fuera"></td>`;
   const sel=d===SEL?" sel":"", m=a.marcas[d], c=a.estatus[d], at=`data-cel="${a.id}:${d}"`;
-  if(m){const tt=m.e&&tarde(a,m.e,iso(ANIO,MES,d)), falta=!m.e||!m.s;
-    return `<td ${at} class="${sel}${tt?" tard":""}" style="background:var(--s1)"><b>${m.e?hcorta(m.e):"—"}</b><i>${m.s?hcorta(m.s):"—"}</i>${tt?"<u>Tardía</u>":""}</td>`}
+  if(m){const fi=iso(ANIO,MES,d),tt=m.e&&tarde(a,m.e,fi), falta=!m.e||!m.s, lc=libreAuto(a,fi)&&!(DATOS.est[fi]&&DATOS.est[fi][a.id]);
+    return `<td ${at} class="${sel}${tt?" tard":""}" style="background:var(--s1)"><b>${m.e?hcorta(m.e):"—"}</b><i>${m.s?hcorta(m.s):"—"}</i>${tt?"<u>Tardía</u>":""}${lc?'<u class="lcx">Asignar libre</u>':""}</td>`}
   if(c&&c!==1){const t={2:"Ausencia",3:"Incapac.",4:"Libre",5:"Vacac."}[c];return `<td ${at} class="${sel} st" style="background:var(--s${c})">${t}</td>`}
   return `<td ${at} class="${sel} vac">${d<=HOY?"—":""}</td>`;
 }
