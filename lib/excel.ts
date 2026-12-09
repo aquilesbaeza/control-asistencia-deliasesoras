@@ -93,7 +93,7 @@ export interface EntradaSemana {
   filas: {
     punto: string;
     nombre: string;
-    celdas: { e: string; s: string; codigo: number | null; tardia: boolean }[]; // e y s ya en formato "8:44 AM"
+    celdas: { e: string; s: string; codigo: number | null; tardia: boolean; avisos?: string[] }[]; // e y s ya en formato "8:44 AM"
   }[];
 }
 
@@ -140,6 +140,8 @@ export async function crearExcelSemana(e: EntradaSemana): Promise<Buffer> {
         b.value = c.s || "—";
         fondo(a, COLOR[1], c.tardia ? "B3171F" : "1D2326", c.tardia);
         fondo(b, COLOR[1], "1D2326", false);
+        if (c.avisos && c.avisos.length) a.note = c.avisos.join("\n");
+        if (c.avisos && c.avisos.length) a.border = { bottom: { style: "medium", color: { argb: "FFE8A317" } } };
       } else if (c.codigo && c.codigo !== 1) {
         ws.mergeCells(fila, 3 + i * 2, fila, 4 + i * 2);
         a.value = NOMBRE[c.codigo];
@@ -147,5 +149,14 @@ export async function crearExcelSemana(e: EntradaSemana): Promise<Buffer> {
       }
     });
   });
+  // Observaciones: los avisos de las celdas, escritos debajo de la tabla.
+  const obs: string[] = [];
+  e.filas.forEach((f) => f.celdas.forEach((c, i) => (c.avisos || []).forEach((t) => obs.push(`${f.nombre} · ${e.dias[i]} · ${t}`))));
+  if (obs.length) {
+    let r = 4 + e.filas.length;
+    ws.getCell(r, 1).value = "OBSERVACIONES";
+    ws.getCell(r, 1).font = { bold: true, color: { argb: "FF1F6FB5" } };
+    obs.forEach((t) => (ws.getCell(++r, 1).value = t));
+  }
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
