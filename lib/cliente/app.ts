@@ -42,8 +42,22 @@ const tieneMarca=(id,f)=>{const m=DATOS.marcas[f]&&DATOS.marcas[f][id];return !!
 const diasLibreValidos=(a,f)=>semanaIso(f).filter(x=>x===f||(!tieneMarca(a.id,x)&&![2,3,4,5].includes(DATOS.est[x]&&DATOS.est[x][a.id])));
 const rangoIso=(f1,f2)=>{const r=[];let t=new Date(f1+"T00:00:00Z"),e=new Date(f2+"T00:00:00Z");for(let n=0;t<=e&&n<62;n++){r.push(t.toISOString().slice(0,10));t=new Date(t.getTime()+864e5)}return r};
 const agregarIngreso=(n,p,f,bk)=>{const d=Number(f.slice(8)),nid=DATOS.asesoras.length;INGRESOS.push({n:n+(bk?" BK":""),d,p,id:nid});DATOS.asesoras.push({id:nid,nombre:n,punto:p,punto0:p,hent:"10:00",libre:2,ingreso:f,...(bk?{bk:true}:{})});reconstruir()};
+const puntoDe=(a,f)=>{const h=histEn(a.ph,f);return h?h.p:a.punto};
+const sigDia=f=>{const d=new Date(f+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10)};
+/* Puntos distintos (en orden) en que estuvo una persona entre dos fechas. */
+const puntosEn=(a,f1,f2)=>{const r=[];for(let f=f1;f<=f2;f=sigDia(f)){const p=puntoDe(a,f)||"";if(!r.includes(p))r.push(p)}return r};
+const ptoLista=(ps,sep)=>ps.length===1&&!ps[0]?"":ps.map(x=>x||"sin punto").join(sep);
+/* Pone a la persona en el punto np desde "desde"; con "hasta" vuelve al punto que tenía después. Todo queda con fecha. */
+const asignarPunto=(a,np,desde,hasta)=>{
+  a.ph??=[{d:"0000-00-00",p:a.punto}];const ph=a.ph,fin=hasta?sigDia(hasta):null,despues=fin?(histEn(ph,fin)||ph[0]).p:null;
+  const base=ph.filter(x=>x.d<desde),resto=ph.filter(x=>fin?x.d>=fin:x.d>desde);
+  let nl=[...base,{d:desde,p:np}];if(fin&&!resto.some(x=>x.d===fin))nl.push({d:fin,p:despues});
+  nl=[...nl,...resto].sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:0);
+  const o=[];nl.forEach(x=>{if(!o.length||o[o.length-1].p!==x.p)o.push(x)});
+  if(o.length>1)a.ph=o;else delete a.ph;
+  a.punto=(histEn(o,HOY_ISO)||o[0]).p};
 const cambiarPunto=(a,np)=>{if(np===a.punto)return;a.ph??=[{d:"0000-00-00",p:a.punto}];const u=a.ph[a.ph.length-1];if(u.d===HOY_ISO)u.p=np;else a.ph.push({d:HOY_ISO,p:np});const n=a.ph.length;if(n>=2&&a.ph[n-1].p===a.ph[n-2].p)a.ph.pop();if(a.ph.length===1)delete a.ph;a.punto=np};
-const comPuntos=()=>{const m1=iso(ANIO,MES,1),mN=iso(ANIO,MES,DIAS_MES),r=[];AS.forEach(a=>{if(!a.ph||a.ph.length<2)return;const t=[];a.ph.forEach((x,i)=>{const nx=a.ph[i+1];if(nx&&nx.d<=m1)return;if(x.d>mN)return;const d1=x.d<=m1?1:Number(x.d.slice(8)),d2=nx?Number(nx.d.slice(8))-1:DIAS_MES;if(d2>=d1)t.push(`del ${d1} al ${d2} en ${x.p||"sin punto"}`)});if(t.length>1)r.push(`Cambio de punto – ${nomX(a)}: ${t.join(" · ")}`)});return r};
+const comPuntos=()=>{const m1=iso(ANIO,MES,1),mN=iso(ANIO,MES,DIAS_MES),r=[];AS.forEach(a=>{if(!a.ph||a.ph.length<2)return;const t=[];a.ph.forEach((x,i)=>{const nx=a.ph[i+1];if(nx&&nx.d<=m1)return;if(x.d>mN)return;const d1=x.d<=m1?1:Number(x.d.slice(8)),d2=nx?(nx.d>mN?DIAS_MES:Number(nx.d.slice(8))-1):DIAS_MES;if(d2>=d1)t.push(`del ${d1} al ${d2} en ${x.p||"sin punto"}`)});if(t.length>1)r.push(`Cambio de punto – ${nomX(a)}: ${t.join(" · ")}`)});return r};
 const quitarMarca=(id,f)=>{if(DATOS.marcas[f])delete DATOS.marcas[f][id]};
 const libreResuelto=(a,f)=>semanaIso(f).some(x=>x!==f&&DATOS.est[x]&&DATOS.est[x][a.id]===4);
 /* La semana tiene libre si algún día está en Libre (o su día libre fijo quedó vacío); o si toda la semana es incapacidad/vacaciones. */
@@ -332,11 +346,11 @@ function vRep(){
 const DL=["L","K","M","J","V","S","D"]; // lunes primero (K = martes)
 const lunesDe=d=>{const w=dow(d);return d-(w===0?6:w-1)};
 const hcorta=h=>{const[H,M]=h.split(":").map(Number);return `${H%12||12}:${String(M).padStart(2,"0")}`};
-function celda(a,d){
+function celda(a,d,mp){
   if(d<1||d>DIAS_MES)return `<td class="fuera"></td>`;
   const sel=d===SEL?" sel":"", m=a.marcas[d], c=a.estatus[d], at=`data-cel="${a.id}:${d}"`;
   if(m){const al=alertasCelda(a,d),tt=al.some(x=>x.k==="tarde"),sa=al.some(x=>x.k==="sal");
-    return `<td ${at} class="${sel}${tt?" tard":""}${sa?" sant":""}" style="background:var(--s1)"><b>${m.e?hcorta(m.e):"—"}</b><i>${m.s?hcorta(m.s):"—"}</i>${al.filter(x=>x.k!=="libre").map(x=>x.k==="tarde"?"<u>Tardía</u>":x.k==="sal"?"<u>Salió antes</u>":`<u class="lcx">${x.c}</u>`).join("")}</td>`}
+    return `<td ${at} class="${sel}${tt?" tard":""}${sa?" sant":""}" style="background:var(--s1)"><b>${m.e?hcorta(m.e):"—"}</b><i>${m.s?hcorta(m.s):"—"}</i>${mp?`<u class="ptc">${esc(puntoDe(a,iso(ANIO,MES,d))||"sin punto")}</u>`:""}${al.filter(x=>x.k!=="libre").map(x=>x.k==="tarde"?"<u>Tardía</u>":x.k==="sal"?"<u>Salió antes</u>":`<u class="lcx">${x.c}</u>`).join("")}</td>`}
   if(c&&c!==1){const t={2:"Ausencia",3:"Incapac.",4:"Libre",5:"Vacac."}[c];return `<td ${at} class="${sel} st" style="background:var(--s${c})">${t}</td>`}
   return `<td ${at} class="${sel} vac">${d<=HOY?"—":""}</td>`;
 }
@@ -348,7 +362,7 @@ function vBit(){
     const fecha=d=>new Date(Date.UTC(ANIO,MES,d)).getUTCDate();
     const mesDe=d=>d<1?"nov":d>DIAS_MES?"ene":"";
     const cab=dias.map((d,i)=>`<th class="${d===SEL?"sel":""}${d===HOY?" hoy":""}" data-sel="${d>=1&&d<=DIAS_MES?d:""}"><span>${DL[i]}</span><b>${fecha(d)}</b></th>`).join("");
-    const pend=choquesLibre(),filas=AS.map(a=>{const pl=pend.find(x=>x.a===a&&dias.includes(x.d));return `<tr><th class="nm" data-nm="${a.id}"><b>${nomH(a)}</b><small>${ptoH(a)}</small>${pl?`<u class="alb" data-al="${a.id}:${pl.d}">Asignar libre</u>`:""}</th>${dias.map(d=>celda(a,d)).join("")}</tr>`}).join("");
+    const pend=choquesLibre(),sem=semanaIso(iso(ANIO,MES,SEL)),filas=AS.map(a=>{const pl=pend.find(x=>x.a===a&&dias.includes(x.d)),ps=puntosEn(a,sem[0],sem[6]),mp=ps.length>1;return `<tr><th class="nm" data-nm="${a.id}"><b>${nomH(a)}</b><small>${esc(puntoDe(a,iso(ANIO,MES,SEL))||"")}</small>${pl?`<u class="alb" data-al="${a.id}:${pl.d}">Asignar libre</u>`:""}</th>${dias.map(d=>celda(a,d,mp)).join("")}</tr>`}).join("");
     const fin=Math.min(l0+6,DIAS_MES), ini=Math.max(l0,1);
     cuerpo=`${avisoCambios()}${wkNav(l0)}
     <div class="wk" tabindex="0" aria-label="Bitácora de la semana"><table><thead><tr><th class="nm">Nombre y punto</th>${cab}</tr></thead><tbody>${filas}</tbody></table></div>
@@ -360,7 +374,7 @@ function vBit(){
       const pts=`<option value="" ${a.punto?"":"selected"}>(Sin punto)</option>`+lista.map(x=>`<option value="${esc(x)}" ${x===a.punto?"selected":""}>${esc(x)}</option>`).join("")+`<option value="__nuevo">＋ Agregar punto nuevo…</option>`;
       return `<div class="card hf3 ${ab?"ab":""}"><div class="hrow"><button class="hn" data-hx="${a.id}" aria-expanded="${ab}"><b>${nomH(a)}</b>${I.chev}</button><button class="btn" data-cp="${a.id}" aria-label="Cambiar punto">Cambiar</button><button class="rojo ico" data-act="nuevabaja" data-pre="${a.id}" aria-label="Dar de baja" title="Dar de baja">${TRASH}</button></div>
       ${ab?`<div class="hc"><div class="hl4">
-        <div class="hq p"><small>Punto</small>${cam||!a.punto?`<select data-hp="${a.id}" aria-label="Punto">${pts}</select>`:`<span class="ptx">${esc(a.punto)}</span>`}</div>
+        <div class="hq p"><small>Punto</small><span class="ptx">${esc(a.punto)||"Sin punto"}</span></div>
         <div class="hq t"><small>Entrada</small>${selHora("he:"+a.id,horasDe(a,HOY_ISO).e)}</div>
         <div class="hq t"><small>Salida</small>${selHora("hs:"+a.id,horasDe(a,HOY_ISO).s)}</div>
         <div class="hq lib"><small>Libre</small><select data-hl="${a.id}" aria-label="Día libre">${SEMLARGO.map((n,i)=>`<option value="${i}" ${libreDe(a,HOY_ISO)===i?"selected":""}>${n}</option>`).join("")}</select></div></div>
@@ -389,6 +403,13 @@ function formHoja(){
     <div class="campo"><label for="gp3">O escribe un punto nuevo</label><input id="gp3" placeholder="Ej. WALMART ESCAZU"></div>
     <label style="display:flex;gap:10px;align-items:center;margin:10px 0;font-weight:700"><input id="gb2" type="checkbox" style="width:22px;height:22px"> Es backup <i class="bkc">BK</i></label>
     ${btn("guardaring")}`;
+  if(HOJA.tipo==="punto"){const q=AX[HOJA.pre];
+    return `<div class="asa"></div><button class="btn xcl" data-act="cerrarhoja" aria-label="Cerrar" title="Cerrar">✕</button><h2 class="h2">${nomH(q)}</h2><p class="mut">Punto ahora: <b>${esc(q.punto||"sin punto")}</b></p>
+    <div class="campo"><label for="pp1">Pasa a (de la lista)</label><select id="pp1"><option value="">(Sin punto)</option>${PUNTOS.map(x=>`<option>${esc(x)}</option>`).join("")}</select></div>
+    <div class="campo"><label for="pp2">O escribe un punto nuevo</label><input id="pp2" placeholder="Ej. WALMART ESCAZU"></div>
+    <div class="dos"><div class="campo"><label for="pd1">Desde</label><input id="pd1" type="date" value="${HOY_ISO}"></div><div class="campo"><label for="pd2">Hasta (opcional)</label><input id="pd2" type="date"></div></div>
+    <p class="mut" style="margin:4px 0">Con “Hasta”, después de esa fecha vuelve al punto que tenía. Sin “Hasta”, se queda ahí hasta el próximo cambio. Los días anteriores no se tocan.</p>
+    ${btn("guardarpunto")}`}
   const q=HOJA.pre!=null?AX[HOJA.pre]:null;
   return `<div class="asa"></div><button class="btn xcl" data-act="cerrarhoja" aria-label="Cerrar" title="Cerrar">✕</button><h2 class="h2">${q?nomH(q):"Dar de baja"}</h2>${q?`<p class="mut">${ptoH(q)}</p>`:""}
     ${q?"":`<div class="campo"><label for="bj2">Asesora</label><select id="bj2"><option value="">Elige…</option>${AS.map(a=>`<option value="${a.id}">${esc(a.nombre)}${a.bk?" BK":""}</option>`).join("")}</select></div>`}
@@ -408,7 +429,7 @@ function pintarHoja(){
     if(cho&&!pend)det=`<p class="mut" style="margin:6px 0">Este día tiene marca. Al guardar queda como Libre.</p>`;
     else det=`<div class="campo"><label for="rl">${pend?"Asigna el libre (misma semana)":"Día libre (misma semana)"}</label><select id="rl">${pend&&cho?`<option value="">Elige el día…</option>`:""}${op.map(x=>`<option value="${x}" ${(HOJA.fl||(pend&&cho?"":HOJA.f))===x?"selected":""}>${SEMLARGO[isoDow(x)]} ${Number(x.slice(8))}${x===HOJA.f?(cho?" (este día, reemplaza la marca)":" (este día)"):""}</option>`).join("")}</select></div>`}
   const avs=alertasCelda(a,HOJA.d).map(x=>`<div class="avs">${esc(x.t)}</div>`).join("");
-  h.innerHTML=`<div class="asa"></div><button class="btn xcl" data-act="cerrarhoja" aria-label="Cerrar" title="Cerrar">✕</button><h2 class="h2">${nomH(a)}</h2><p class="mut">${ptoH(a)} · ${fT}</p>
+  h.innerHTML=`<div class="asa"></div><button class="btn xcl" data-act="cerrarhoja" aria-label="Cerrar" title="Cerrar">✕</button><h2 class="h2">${nomH(a)}</h2><p class="mut">${esc(puntoDe(a,HOJA.f)||"")} · ${fT}</p>
     ${avs}${horas}${det}
     <div class="opc opc2">${[1,2,3,4,5].map(k=>`<button class="s${k}" data-st="${k}" aria-pressed="${c===k}"><span class="dot">${k}</span>${ESTATUS[k]}</button>`).join("")}
     <button data-st="0" aria-pressed="${c==null}" style="background:#EEF4F6"><span class="dot">A</span>Automático</button></div>
@@ -439,7 +460,7 @@ async function bajarSemana(){
   const nm=d=>new Date(Date.UTC(ANIO,MES,d)).getUTCDate();
   const cuerpo={tipo:"semana",titulo:`Marcas ${nm(dias[0])}–${nm(dias[6])} ${MESES[new Date(Date.UTC(ANIO,MES,dias[6])).getUTCMonth()].slice(0,3).toLowerCase()} ${ANIO}`,
     dias:dias.map((d,i)=>`${L[i]} ${nm(d)}`),
-    filas:AS.map(a=>({punto:ptoX(a),nombre:nomX(a),celdas:dias.map(d=>{const m=d>=1&&d<=DIAS_MES?a.marcas[d]:null;return{e:m&&m.e?fh(m.e):"",s:m&&m.s?fh(m.s):"",codigo:d>=1&&d<=DIAS_MES?(a.estatus[d]??null):null,tardia:!!(m&&m.e&&tarde(a,m.e,iso(ANIO,MES,d))),avisos:d>=1&&d<=DIAS_MES?alertasCelda(a,d).map(x=>x.t):[]}})}))};
+    filas:AS.map(a=>({punto:ptoLista(puntosEn(a,iso(ANIO,MES,dias[0]),iso(ANIO,MES,dias[6]))," → "),nombre:nomX(a),celdas:dias.map(d=>{const m=d>=1&&d<=DIAS_MES?a.marcas[d]:null;return{e:m&&m.e?fh(m.e):"",s:m&&m.s?fh(m.s):"",codigo:d>=1&&d<=DIAS_MES?(a.estatus[d]??null):null,tardia:!!(m&&m.e&&tarde(a,m.e,iso(ANIO,MES,d))),avisos:d>=1&&d<=DIAS_MES?[...(m&&puntosEn(a,iso(ANIO,MES,dias[0]),iso(ANIO,MES,dias[6])).length>1?[`Punto ese día: ${puntoDe(a,iso(ANIO,MES,d))||"sin punto"}`]:[]),...alertasCelda(a,d).map(x=>x.t)]:[]}})}))};
   try{
     const r=await fetch("/api/excel",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(cuerpo)});
     if(!r.ok)throw new Error();
@@ -452,7 +473,7 @@ async function bajarExcel(){
   await guardarSiCambio();
   const L=["D","L","K","M","J","V","S"], dias=[...Array(DIAS_MES)];
   const cuerpo={titulo:`${MESES[MES]} ${ANIO}`,diasMes:DIAS_MES,letras:dias.map((_,i)=>L[dow(i+1)]),
-    filas:AS.map(a=>({punto:ptoX(a),nombre:nomX(a),codigos:dias.map((_,i)=>a.estatus[i+1]??null)})),notas:notasDatos()};
+    filas:AS.map(a=>({punto:ptoLista(puntosEn(a,iso(ANIO,MES,1),iso(ANIO,MES,DIAS_MES))," / "),nombre:nomX(a),codigos:dias.map((_,i)=>a.estatus[i+1]??null)})),notas:notasDatos()};
   try{
     const r=await fetch("/api/excel",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(cuerpo)});
     if(!r.ok)throw new Error();
@@ -519,7 +540,7 @@ document.addEventListener("click",e=>{
   const cel=e.target.closest("[data-cel]");if(cel){const[i,d]=cel.dataset.cel.split(":").map(Number);abrirCelda(i,d);return}
   const sd=e.target.closest("[data-sel]");if(sd&&sd.dataset.sel){SEL=Number(sd.dataset.sel);pintar();return}
   const wk=e.target.closest("[data-wk]");if(wk){moverSel(Number(wk.dataset.wk));pintar();return}
-  const cp=e.target.closest("[data-cp]");if(cp){CAMB[cp.dataset.cp]=true;HEXP.add(Number(cp.dataset.cp));pintar();return}
+  const cp=e.target.closest("[data-cp]");if(cp){HOJA={tipo:"punto",pre:Number(cp.dataset.cp)};pintarHoja();return}
   const bv=e.target.closest("[data-bv]");if(bv){BV=bv.dataset.bv;pintar();return}
   const ab=e.target.closest("[data-ab]");if(ab){INC.abre[ab.dataset.ab]=!INC.abre[ab.dataset.ab];pintar();return}
   const ck=e.target.closest("[data-ck]");if(ck&&!ck.disabled){INC.no[ck.dataset.ck]=!INC.no[ck.dataset.ck];pintar();return}
@@ -545,6 +566,10 @@ document.addEventListener("click",e=>{
       if(DATOS.marcas[f]&&DATOS.marcas[f][id]&&!DATOS.marcas[f][id].e&&!DATOS.marcas[f][id].s)delete DATOS.marcas[f][id];
       HOJA=null;pintarHoja();reconstruir();toast(libreFalta(a,f)?"Guardado. Falta asignar el libre de esa semana":"Guardado");pintar();break}
     case"borrarcel":{leerHoja();const{id,f,c}=HOJA,f1=HOJA.f1||f,f2=HOJA.f2||f1;if((c===3||c===5)&&f2>f1){const fx=x=>`${Number(x.slice(8))}/${Number(x.slice(5,7))}`;if(!confirm(`¿Borrar ${ESTATUS[c]} del ${fx(f1)} al ${fx(f2)}?`))break;rangoIso(f1,f2).forEach(x=>{if(DATOS.est[x]&&DATOS.est[x][id]===c)delete DATOS.est[x][id]});HOJA=null;pintarHoja();reconstruir();toast("Borrado");pintar();break}if(!confirm("¿Borrar la marca y el estatus de este día?"))break;if(DATOS.marcas[f])delete DATOS.marcas[f][id];if(DATOS.est[f])delete DATOS.est[f][id];HOJA=null;pintarHoja();reconstruir();toast("Borrado");pintar();break}
+    case"guardarpunto":{const a=AX[HOJA.pre],np=($("pp2").value.trim().toUpperCase())||$("pp1").value,d1=$("pd1").value,d2=$("pd2").value||null;
+      if(!d1){toast("Pon la fecha desde");break}if(d2&&d2<d1){toast("“Hasta” es antes que “Desde”");break}
+      if(np===(puntoDe(a,d1)||"")&&!d2){toast("Ya está en ese punto en esa fecha");break}
+      asignarPunto(a,np,d1,d2);HOJA=null;pintarHoja();reconstruir();toast("Punto guardado");pintar();break}
     case"nuevoing":HOJA={tipo:"ing"};pintarHoja();break;
     case"nuevabaja":HOJA={tipo:"baja",pre:act.dataset.pre!=null?Number(act.dataset.pre):null};pintarHoja();break;
     case"guardaring":{const n=$("gn2").value.trim();if(!n){toast("Escribe el nombre completo");break}agregarIngreso(n,$("gp3").value.trim().toUpperCase()||$("gp2").value,$("gf2").value,$("gb2").checked);HOJA=null;pintarHoja();toast("Ingreso agregado");pintar();break}
