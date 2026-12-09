@@ -255,6 +255,7 @@ const fd=d=>`${d}/${MES+1}`;
 const nc=a=>a.nombre.split(" ").slice(0,3).join(" ");
 const norm=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const tardias=()=>{const m={};AS.forEach(a=>Object.entries(a.marcas).forEach(([d,x])=>{if(x.e&&tarde(a,x.e,iso(ANIO,MES,Number(d))))(m[a.id]??=[]).push([Number(d),x.e])}));return Object.entries(m).map(([id,l])=>({a:AX[id],n:l.length,l:l.map(([d,e])=>`${fd(d)} (${ampm(e)})`).join(" · ")}))};
+const anticipadas=()=>{const m={};AS.forEach(a=>Object.entries(a.marcas).forEach(([d,x])=>{const f=iso(ANIO,MES,Number(d));if(salioAntes(a,x,f))(m[a.id]??=[]).push([Number(d),x.s,horasDe(a,f).s])}));return Object.entries(m).map(([id,l])=>({a:AX[id],n:l.length,l:l.map(([d,t,h])=>`${fd(d)} (${ampm(t)} en vez de ${ampm(h)})`).join(" · ")}))};
 const ausencias=()=>{const m={};AS.forEach(a=>Object.entries(a.estatus).forEach(([d,c])=>{if(c===2)(m[a.id]??=[]).push(Number(d))}));return Object.entries(m).map(([id,l])=>({a:AX[id],n:l.length,l:l.map(fd).join(", ")}))};
 const noTrabajaron=d=>AS.filter(a=>!a.marcas[d]&&![3,4,5].includes(a.estatus[d]));
 const ac=(k,ph)=>`<div class="ac"><input data-ac="${k}" autocomplete="off" placeholder="${ph||"Escribe nombre o apellido"}" value="${ACSEL[k]!=null?esc(AX[ACSEL[k]].nombre):""}"><div class="sug" id="sug-${k}"></div>${ACSEL[k]!=null?`<span class="mut">Punto: <b>${esc(AX[ACSEL[k]].punto)}</b> (de la lista)</span>`:""}</div>`;
@@ -267,15 +268,16 @@ const ORIGEN={auto:["a","De la app"],man:["m","Nuria"],mix:["x","App + Nuria"]};
 const sec=(k,titulo,sub,cuerpo,n=0,tipo="man")=>{const on=n>0&&!INC.no[k],ab=!!INC.abre[k],[oc,ot]=ORIGEN[tipo];
   return `<section class="card sc ${on?"on":""}"><div class="sh2"><button class="sh" data-ab="${k}" aria-expanded="${ab}"><span class="st2"><b>${titulo}</b><small>${sub}</small></span><span class="orig ${oc}">${ot}</span>${n?`<em class="pill">${n}</em>`:""}${I.chev}</button><button class="ck" data-ck="${k}" role="checkbox" aria-checked="${on}" aria-label="Incluir en el Excel" ${n?"":"disabled"}>${on?I.check:""}</button></div>${ab?`<div class="sb">${cuerpo}</div>`:""}</section>`};
 
-const activa=k=>{const n={baja:BAJAS.length,ing:INGRESOS.length,aus:ausencias().length,tard:tardias().length,feri:FERIADOS.length,incap:INCAPS.length,com:comAuto().length+COMS.length}[k];return n>0&&!INC.no[k]};
+const activa=k=>{const n={baja:BAJAS.length,ing:INGRESOS.length,aus:ausencias().length,tard:tardias().length,sant:anticipadas().length,feri:FERIADOS.length,incap:INCAPS.length,com:comAuto().length+COMS.length}[k];return n>0&&!INC.no[k]};
 const comAuto=()=>comAutoRaw().filter(t=>!OCULTOS.includes(t));
-const comAutoRaw=()=>[...sinSalida().map(a=>`Falta la salida de ${a.nombre} (${fd(HOY)})`),...comPuntos(),...cambiosLista(iso(ANIO,MES,1),iso(ANIO,MES,DIAS_MES)).filter(x=>!x.startsWith("Punto")),...choquesLibre().map(x=>`Marcó en su día libre: ${nomX(x.a)} (${fd(x.d)}). Falta definir el libre.`),...salidasAnt()];
+const comAutoRaw=()=>[...sinSalida().map(a=>`Falta la salida de ${a.nombre} (${fd(HOY)})`),...comPuntos(),...cambiosLista(iso(ANIO,MES,1),iso(ANIO,MES,DIAS_MES)).filter(x=>!x.startsWith("Punto")),...choquesLibre().map(x=>`Marcó en su día libre: ${nomX(x.a)} (${fd(x.d)}). Falta definir el libre.`)];
 function notasExcel(){
   const bl=(t,ls)=>`<div class="xh">${t}</div>${ls.map(x=>`<div class="xl2">${x}</div>`).join("")}`;
   let h="";
   if(activa("baja"))h+=bl("BAJAS",BAJAS.map(b=>`${esc(b.n)} · ${esc(b.p||"")} · baja ${fd(b.d)}${b.m?" · "+esc(b.m):""}`));
   if(activa("ing"))h+=bl("INGRESOS",INGRESOS.map(x=>`${esc(x.n)} · ingreso ${fd(x.d)} · ${esc(x.p)}`));
   if(activa("aus"))h+=bl("AUSENCIAS",ausencias().map(x=>`${esc(x.a.nombre)} · ${esc(x.a.punto)} · total ${x.n} · ${x.l}`));
+  if(activa("sant"))h+=bl("SALIDAS ANTICIPADAS",anticipadas().map(x=>`${esc(x.a.nombre)} · ${esc(x.a.punto)} · total ${x.n} · ${x.l}`));
   if(activa("tard"))h+=bl("TARDÍAS",tardias().map(x=>`${esc(x.a.nombre)} · ${esc(x.a.punto)} · total ${x.n} · ${x.l}`));
   if(activa("feri"))h+=FERIADOS.map(d=>bl(`FERIADO NO TRABAJARON (${fd(d)})`,[...noTrabajaron(d),...(FEX[d]||[]).map(i=>AX[i])].sort((x,y)=>AS.indexOf(x)-AS.indexOf(y)).map(a=>`${esc(a.nombre)} · ${esc(a.punto)}`)));
   if(activa("incap"))h+=bl("INCAPACIDADES",INCAPS.slice().sort((x,y)=>AS.indexOf(x)-AS.indexOf(y)).map(x=>`${esc(AX[x.id].nombre)} · ${esc(AX[x.id].punto)} · ${fd(x.del)} al ${fd(x.al)}${x.m?" · "+esc(x.m):""}`));
@@ -288,13 +290,14 @@ function vRep(){
   const filas=AS.map(a=>{const t=totales(a);let r=`<tr><td class="n">${esc(a.nombre)}</td>`;
     dias.forEach(d=>{const c=d>=1&&d<=DIAS_MES?a.estatus[d]:0;r+=c?`<td style="background:var(--s${c});color:var(--s${c})">${c}</td>`:"<td></td>"});
     return r+[1,2,3,4,5].map(k=>`<td class="t s${k}">${t[k]}</td>`).join("")+"</tr>"}).join("");
-  const nIn=["baja","ing","aus","tard","feri","incap","com"].filter(activa).length;
+  const nIn=["baja","ing","aus","tard","sant","feri","incap","com"].filter(activa).length;
   const baja=tabla(["Nombre completo y punto","Fecha","Motivo",""],BAJAS.map((b,i)=>[np(b.n,b.p),fd(b.d),esc(b.m||"—"),del("baja",i)]),"Todavía no hay bajas.")+
     `<b class="sub">Agregar baja</b>${ac("baja")}<div class="dos"><div class="campo"><label for="bf">Fecha</label><input id="bf" type="date" value="${HOY_ISO}"></div><div class="campo"><label for="bm">Motivo</label><input id="bm" placeholder="Ej. renuncia"></div></div><button class="btn" data-act="addbaja">Agregar</button>`;
   const ing=tabla(["Nombre completo y punto","Fecha",""],INGRESOS.map((x,i)=>[np(x.n,x.p),fd(x.d),del("ing",i)]),"Todavía no hay ingresos.")+
     `<b class="sub">Agregar persona nueva</b><div class="campo"><label for="gn">Nombre completo</label><input id="gn" placeholder="Nombre y apellidos"></div><div class="dos"><div class="campo"><label for="gf">Fecha de ingreso</label><input id="gf" type="date" value="${HOY_ISO}"></div><div class="campo"><label for="gp">Punto</label><select id="gp">${PUNTOS.map(x=>`<option>${esc(x)}</option>`).join("")}</select></div></div><label style="display:flex;gap:10px;align-items:center;margin:8px 0;font-weight:700"><input id="gb" type="checkbox" style="width:22px;height:22px"> Es backup <i class="bkc">BK</i></label><button class="btn" data-act="adding">Agregar</button>`;
   const aus=`<p class="mut">Se toma del Excel. Cambia un día en el Excel y aquí se actualiza.</p>`+tabla(["Nombre completo y punto","Total","Fechas"],ausencias().map(x=>[npA(x.a),`<b>${x.n}</b>`,x.l]),"Sin ausencias este mes.","1.5fr 46px 1.3fr");
   const tar=`<p class="mut">Se toma de las marcas: más de 10 minutos después de la hora de entrada de cada persona.</p>`+tabla(["Nombre completo y punto","Total","Fechas y hora"],tardias().map(x=>[npA(x.a),`<b>${x.n}</b>`,x.l]),"Sin tardías este mes.","1.5fr 46px 1.5fr");
+  const sant=`<p class="mut">Se toma de las marcas: salida más de 10 minutos antes de la hora de salida de cada persona.</p>`+tabla(["Nombre completo y punto","Total","Fechas y hora"],anticipadas().map(x=>[npA(x.a),`<b>${x.n}</b>`,x.l]),"Sin salidas anticipadas este mes.","1.5fr 46px 1.5fr");
   const feri=FERIADOS.map(d=>{const auto=noTrabajaron(d),man=FEX[d]||[];
     return `<div class="fer"><div class="ferh"><b>Feriado ${fd(d)}</b></div><p class="mut">No trabajaron:</p><div class="chips lista">${[...auto.map(a=>({a,au:1})),...man.map((id,i)=>({a:AX[id],i}))].sort((x,y)=>x.a.id-y.a.id).map(x=>`<div class="chip">${npA(x.a)}${x.au?"<i>según marcas</i>":del("fx"+d,x.i)}</div>`).join("")}${auto.length+man.length?"":'<span class="mut">Todas trabajaron.</span>'}</div>${ac("fe"+d,"Agregar a mano: nombre o apellido")}</div>`}).join("");
   const feria=`<div style="display:flex;gap:8px;align-items:center"><div class="campo" style="flex:1;min-width:0;margin:0"><input id="ff" type="date" aria-label="Fecha del feriado" value="${claveMes()}-01"></div><button class="btn" data-act="addferi">Agregar</button><button class="btn" data-act="quitarferi">Quitar</button></div>`+(feri||`<p class="mut">Todavía no hay feriados.</p>`);
@@ -308,6 +311,7 @@ function vRep(){
     ${sec("ing","Ingresos","Persona nueva: nombre, fecha y punto",ing,INGRESOS.length,"man")}
     ${sec("aus","Ausencias","Días marcados como Ausencia",aus,ausencias().length,"auto")}
     ${sec("tard","Tardías","Sale de las marcas",tar,tardias().length,"auto")}
+    ${sec("sant","Salidas anticipadas","Sale de las marcas",sant,anticipadas().length,"auto")}
     ${sec("feri","Feriado no trabajaron","Según las marcas, o a mano",feria,FERIADOS.length,"mix")}
     ${sec("incap","Incapacidades","Nombre, fechas y motivo",inc,INCAPS.length,"man")}
     ${sec("com","Comentarios","Notas libres de Nuria",com,autos.length+COMS.length,"mix")}
@@ -412,6 +416,7 @@ function notasDatos(){
   if(activa("baja"))b("BAJAS",BAJAS.map(x=>`${x.n} · ${x.p||""} · baja ${fd(x.d)}${x.m?" · "+x.m:""}`));
   if(activa("ing"))b("INGRESOS",INGRESOS.map(x=>`${x.n} · ingreso ${fd(x.d)} · ${x.p}`));
   if(activa("aus"))b("AUSENCIAS",ausencias().map(x=>`${x.a.nombre} · ${x.a.punto} · total ${x.n} · ${x.l}`));
+  if(activa("sant"))b("SALIDAS ANTICIPADAS",anticipadas().map(x=>`${x.a.nombre} · ${x.a.punto} · total ${x.n} · ${x.l}`));
   if(activa("tard"))b("TARDÍAS",tardias().map(x=>`${x.a.nombre} · ${x.a.punto} · total ${x.n} · ${x.l}`));
   if(activa("feri"))FERIADOS.forEach(d=>b(`FERIADO NO TRABAJARON (${fd(d)})`,[...noTrabajaron(d),...(FEX[d]||[]).map(i=>AX[i])].sort((x,y)=>AS.indexOf(x)-AS.indexOf(y)).map(a=>`${a.nombre} · ${a.punto}`)));
   if(activa("incap"))b("INCAPACIDADES",INCAPS.slice().sort((x,y)=>AS.indexOf(x)-AS.indexOf(y)).map(x=>`${AX[x.id].nombre} · ${AX[x.id].punto} · ${fd(x.del)} al ${fd(x.al)}${x.m?" · "+x.m:""}`));
