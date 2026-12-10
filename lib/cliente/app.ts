@@ -41,7 +41,7 @@ const semanaIso=f=>{const d=new Date(f+"T00:00:00Z"),w=d.getUTCDay(),l=d.getTime
 const tieneMarca=(id,f)=>{const m=DATOS.marcas[f]&&DATOS.marcas[f][id];return !!(m&&(m.e||m.s))};
 const diasLibreValidos=(a,f)=>semanaIso(f).filter(x=>x===f||(!tieneMarca(a.id,x)&&![2,3,4,5].includes(DATOS.est[x]&&DATOS.est[x][a.id])));
 const rangoIso=(f1,f2)=>{const r=[];let t=new Date(f1+"T00:00:00Z"),e=new Date(f2+"T00:00:00Z");for(let n=0;t<=e&&n<62;n++){r.push(t.toISOString().slice(0,10));t=new Date(t.getTime()+864e5)}return r};
-const agregarIngreso=(n,p,f,bk)=>{const d=Number(f.slice(8)),nid=DATOS.asesoras.length;INGRESOS.push({n:n+(bk?" BK":""),d,p,id:nid});DATOS.asesoras.push({id:nid,nombre:n,punto:p,punto0:p,hent:"10:00",libre:2,ingreso:f,...(bk?{bk:true}:{})});reconstruir()};
+const agregarIngreso=(n,p,f,bk)=>{n=n.toUpperCase();const d=Number(f.slice(8)),nid=DATOS.asesoras.length;INGRESOS.push({n:n+(bk?" BK":""),d,p,id:nid});DATOS.asesoras.push({id:nid,nombre:n,punto:p,punto0:p,hent:"10:00",libre:2,ingreso:f,...(bk?{bk:true}:{})});reconstruir()};
 const puntoDe=(a,f)=>{const h=histEn(a.ph,f);return h?h.p:a.punto};
 const sigDia=f=>{const d=new Date(f+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10)};
 /* Puntos distintos (en orden) en que estuvo una persona entre dos fechas. */
@@ -79,6 +79,18 @@ const cambiosLista=(f1,f2)=>{const r=[],dd=d=>`${Number(d.slice(8))}/${Number(d.
 const avisoCambios=()=>{const sw=semanaIso(HOY_ISO),c=cambiosLista(sw[0],sw[6]);return c.length?`<div class="card" style="padding:0;margin:8px 0;overflow:hidden"><button data-cambab="1" aria-expanded="${CAMB_AB}" style="all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:9px 14px;font-weight:700;font-size:13px;color:#57585A"><span>Cambios de la semana</span><span><b style="color:#1AB5D0">${c.length}</b> ${CAMB_AB?"▲":"▼"}</span></button>${CAMB_AB?`<div style="padding:0 14px 10px;font-size:12.5px;color:#57585A;display:grid;gap:4px">${c.map(x=>`<div>${esc(x)}</div>`).join("")}</div>`:""}</div>`:""};
 const darBaja=(id,f,m)=>{BAJAS.push({id,n:AX[id].nombre,p:AX[id].punto,d:Number(f.slice(8)),m});AX[id].baja=f;reconstruir()};
 
+/* Lista oficial (9 dic 2026): orden, ortografía de puntos y nombres, y dos movimientos de punto desde ese día. */
+function listaOficial(ax,notas){
+  const k=t=>String(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().trim();
+  const orden=["NAZARET CAMPOS","BARBERENA","CAMPOS ULLOA","REINA ISABEL","MARITZA","AURA LILA","HANNIA CHANTO","CRISTY","HANI LIMBERG","YORLENY","EVANY","LUISA","TAINA","MARIA BELEN","KATTIA","SILVIA","YORLYN","SOLANO","HEIDY","KATHERINE","YAMILETH","URANIA","JACKELINE","MARTINEZ LOPEZ","MARA JESUS","MASIS","ANDREINA","JIMENA","CAROLINA"];
+  const fx=x=>typeof x==="string"?x.replace(/SANTO DOMINDO/gi,"SANTO DOMINGO").replace(/MXMSAN/gi,"MXM SAN"):x;
+  ax.forEach(a=>{const i=orden.findIndex(o=>k(a.nombre).includes(o));if(i>=0)a.orden=i;
+    a.nombre=a.nombre.toUpperCase().replace(/^ANGUIE /,"ANGIE ");a.punto=fx(a.punto);a.punto0=fx(a.punto0);if(a.ph)a.ph.forEach(h=>h.p=fx(h.p))});
+  Object.values(DATOS.notas).forEach(m=>{(m.ingresos||[]).forEach(x=>{x.n=x.n.toUpperCase();x.p=fx(x.p)});(m.bajas||[]).forEach(x=>x.p=fx(x.p))});
+  const mover=(clave,punto)=>{const a=ax.find(a=>k(a.nombre).includes(clave));if(a&&a.punto!==punto)asignarPunto(a,punto,"2026-12-09",null)};
+  mover("MARA JESUS","MXM ESCAZU");mover("MARIA BELEN","MXM SAN GERARDO");
+}
+
 function reconstruir(){
   DIAS_MES=new Date(Date.UTC(ANIO,MES+1,0)).getUTCDate();
   const cm=claveMes(), hm=HOY_ISO.slice(0,7);
@@ -90,8 +102,10 @@ function reconstruir(){
   if(!DATOS.mig1){const l=AX.find(a=>a.id===9&&/LUISA ARCIA/i.test(a.nombre));if(l){l.punto="";l.punto0=""}DATOS.mig1=1}
   if(!DATOS.mig2){const fx=x=>typeof x==="string"?x.replace(/GERERDO/gi,"GERARDO"):x;AX.forEach(a=>{a.punto=fx(a.punto);a.punto0=fx(a.punto0);if(a.ph)a.ph.forEach(h=>h.p=fx(h.p))});DATOS.mig2=1}
   if(!DATOS.mig3){AX.forEach(a=>{if(/^BACKUP/i.test(a.punto||"")){a.punto="";a.punto0="";a.bk=true}});DATOS.mig3=1}
-  const r0={};AX.forEach(a=>{const k=a.punto||"#"+a.id;if(r0[k]==null||a.id<r0[k])r0[k]=a.id});
-  AS=AX.filter(a=>!a.oculta&&(!a.baja||a.baja.slice(0,7)>=cm)).sort((x,y)=>r0[x.punto||"#"+x.id]-r0[y.punto||"#"+y.id]||x.id-y.id);
+  if(!DATOS.mig4){listaOficial(AX,n);DATOS.mig4=1}
+  const pos=a=>a.orden??a.id;
+  const r0={};AX.forEach(a=>{const k=a.punto||"#"+a.id;if(r0[k]==null||pos(a)<r0[k])r0[k]=pos(a)});
+  AS=AX.filter(a=>!a.oculta&&(!a.baja||a.baja.slice(0,7)>=cm)).sort((x,y)=>r0[x.punto||"#"+x.id]-r0[y.punto||"#"+y.id]||pos(x)-pos(y));
   PUNTOS=[...new Set(AS.map(a=>a.punto0||a.punto).concat(AS.map(a=>a.punto)))].filter(Boolean).sort();
   const def=(a,k,v)=>Object.defineProperty(a,k,{value:v,enumerable:false,writable:true,configurable:true});
   AS.forEach(a=>{
