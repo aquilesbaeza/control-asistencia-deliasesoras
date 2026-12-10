@@ -33,9 +33,11 @@ const ptoX=a=>(a.punto||"");
 const isoDow=f=>new Date(f+"T00:00:00Z").getUTCDay();
 const histEn=(arr,f)=>{let r=null;if(arr)for(const x of arr)if(x.d<=f)r=x;return r};
 const libreDe=(a,f)=>{const h=histEn(a.lh,f);return h?h.w:a.libre};
-const horasDe=(a,f)=>{const h=histEn(a.hh,f);return h?{e:h.e,s:h.s}:{e:a.hent,s:a.hsal||"19:00"}};
+/* Toda la planilla hace jornadas de 9 horas: la salida es la entrada + 9. */
+const mas9=e=>{const[H,M]=e.split(":").map(Number);return `${String((H+9)%24).padStart(2,"0")}:${String(M).padStart(2,"0")}`};
+const horasDe=(a,f)=>{const h=histEn(a.hh,f);return h?{e:h.e,s:h.s}:{e:a.hent,s:a.hsal||mas9(a.hent)}};
 const libreAuto=(a,f)=>isoDow(f)===libreDe(a,f)&&(!a.ingreso||f>=a.ingreso);
-const cambiarHorario=(a,k,v)=>{a.hh??=[{d:"0000-00-00",e:a.hent,s:a.hsal||"19:00"}];let u=a.hh[a.hh.length-1];if(u.d!==HOY_ISO){u={...u,d:HOY_ISO};a.hh.push(u)}u[k]=v;const n=a.hh.length;if(n>=2&&a.hh[n-1].e===a.hh[n-2].e&&a.hh[n-1].s===a.hh[n-2].s)a.hh.pop();const z=a.hh[a.hh.length-1];a.hent=z.e;a.hsal=z.s;if(a.hh.length===1)delete a.hh};
+const cambiarHorario=(a,k,v)=>{a.hh??=[{d:"0000-00-00",e:a.hent,s:a.hsal||mas9(a.hent)}];let u=a.hh[a.hh.length-1];if(u.d!==HOY_ISO){u={...u,d:HOY_ISO};a.hh.push(u)}u[k]=v;if(k==="e")u.s=mas9(v);const n=a.hh.length;if(n>=2&&a.hh[n-1].e===a.hh[n-2].e&&a.hh[n-1].s===a.hh[n-2].s)a.hh.pop();const z=a.hh[a.hh.length-1];a.hent=z.e;a.hsal=z.s;if(a.hh.length===1)delete a.hh};
 const cambiarLibre=(a,w)=>{if(w===libreDe(a,HOY_ISO))return;a.lh??=[{d:"0000-00-00",w:a.libre}];const u=a.lh[a.lh.length-1];if(u.d===HOY_ISO)u.w=w;else a.lh.push({d:HOY_ISO,w});const n=a.lh.length;if(n>=2&&a.lh[n-1].w===a.lh[n-2].w)a.lh.pop();if(a.lh.length===1)delete a.lh;a.libre=w};
 const semanaIso=f=>{const d=new Date(f+"T00:00:00Z"),w=d.getUTCDay(),l=d.getTime()-(w===0?6:w-1)*864e5;return [...Array(7)].map((_,i)=>new Date(l+i*864e5).toISOString().slice(0,10))};
 const tieneMarca=(id,f)=>{const m=DATOS.marcas[f]&&DATOS.marcas[f][id];return !!(m&&(m.e||m.s))};
@@ -79,7 +81,7 @@ const cambiosLista=(f1,f2)=>{const r=[],dd=d=>`${Number(d.slice(8))}/${Number(d.
 const avisoCambios=()=>{const sw=semanaIso(HOY_ISO),c=cambiosLista(sw[0],sw[6]);return c.length?`<div class="card" style="padding:0;margin:8px 0;overflow:hidden"><button data-cambab="1" aria-expanded="${CAMB_AB}" style="all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:9px 14px;font-weight:700;font-size:13px;color:#57585A"><span>Cambios de la semana</span><span><b style="color:#1AB5D0">${c.length}</b> ${CAMB_AB?"▲":"▼"}</span></button>${CAMB_AB?`<div style="padding:0 14px 10px;font-size:12.5px;color:#57585A;display:grid;gap:4px">${c.map(x=>`<div>${esc(x)}</div>`).join("")}</div>`:""}</div>`:""};
 const darBaja=(id,f,m)=>{BAJAS.push({id,n:AX[id].nombre,p:AX[id].punto,d:Number(f.slice(8)),m});AX[id].baja=f;reconstruir()};
 
-/* Lista oficial (9 dic 2026): orden, ortografía de puntos y nombres, y dos movimientos de punto desde ese día. */
+/* Lista oficial (9 dic 2026): orden, ortografía de puntos y nombres, y dos puntos corregidos. */
 function listaOficial(ax,notas){
   const k=t=>String(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().trim();
   const orden=["NAZARET CAMPOS","BARBERENA","CAMPOS ULLOA","REINA ISABEL","MARITZA","AURA LILA","HANNIA CHANTO","CRISTY","HANI LIMBERG","YORLENY","EVANY","LUISA","TAINA","MARIA BELEN","KATTIA","SILVIA","YORLYN","SOLANO","HEIDY","KATHERINE","YAMILETH","URANIA","JACKELINE","MARTINEZ LOPEZ","MARA JESUS","MASIS","ANDREINA","JIMENA","CAROLINA"];
@@ -87,8 +89,19 @@ function listaOficial(ax,notas){
   ax.forEach(a=>{const i=orden.findIndex(o=>k(a.nombre).includes(o));if(i>=0)a.orden=i;
     a.nombre=a.nombre.toUpperCase().replace(/^ANGUIE /,"ANGIE ");a.punto=fx(a.punto);a.punto0=fx(a.punto0);if(a.ph)a.ph.forEach(h=>h.p=fx(h.p))});
   Object.values(DATOS.notas).forEach(m=>{(m.ingresos||[]).forEach(x=>{x.n=x.n.toUpperCase();x.p=fx(x.p)});(m.bajas||[]).forEach(x=>x.p=fx(x.p))});
-  const mover=(clave,punto)=>{const a=ax.find(a=>k(a.nombre).includes(clave));if(a&&a.punto!==punto)asignarPunto(a,punto,"2026-12-09",null)};
+  const mover=(clave,punto)=>{const a=ax.find(a=>k(a.nombre).includes(clave));if(a){a.punto=a.punto0=punto;delete a.ph}};
   mover("MARA JESUS","MXM ESCAZU");mover("MARIA BELEN","MXM SAN GERARDO");
+}
+
+/* Corrige lo que quedó de las pruebas y pone los horarios de toda la planilla (9 dic 2026). */
+function ajustesPlanilla(ax){
+  const k=t=>String(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+  const de=c=>ax.find(a=>k(a.nombre).includes(c));
+  const punto=(c,p)=>{const a=de(c);if(a){a.punto=a.punto0=p;delete a.ph}};
+  punto("NAZARET CAMPOS","MXM SAN RAMON");punto("MARA JESUS","MXM ESCAZU");punto("MARIA BELEN","MXM SAN GERARDO");
+  const h=de("HANNIA CHANTO");if(h)Object.values(DATOS.est).forEach(e=>{if(e[h.id]===5)delete e[h.id]});
+  const nueve=["HANNIA CHANTO","CRISTY","TAINA","MARA JESUS","KATTIA","YAMILETH","URANIA"],ocho=["ANDREINA"];
+  ax.forEach(a=>{const n=k(a.nombre),e=ocho.some(c=>n.includes(c))?"08:00":nueve.some(c=>n.includes(c))?"09:00":"10:00";a.hent=e;a.hsal=mas9(e);delete a.hh});
 }
 
 function reconstruir(){
@@ -103,6 +116,7 @@ function reconstruir(){
   if(!DATOS.mig2){const fx=x=>typeof x==="string"?x.replace(/GERERDO/gi,"GERARDO"):x;AX.forEach(a=>{a.punto=fx(a.punto);a.punto0=fx(a.punto0);if(a.ph)a.ph.forEach(h=>h.p=fx(h.p))});DATOS.mig2=1}
   if(!DATOS.mig3){AX.forEach(a=>{if(/^BACKUP/i.test(a.punto||"")){a.punto="";a.punto0="";a.bk=true}});DATOS.mig3=1}
   if(!DATOS.mig4){listaOficial(AX,n);DATOS.mig4=1}
+  if(!DATOS.mig5){ajustesPlanilla(AX);DATOS.mig5=1}
   const pos=a=>a.orden??a.id;
   const r0={};AX.forEach(a=>{const k=a.punto||"#"+a.id;if(r0[k]==null||pos(a)<r0[k])r0[k]=pos(a)});
   AS=AX.filter(a=>!a.oculta&&(!a.baja||a.baja.slice(0,7)>=cm)).sort((x,y)=>r0[x.punto||"#"+x.id]-r0[y.punto||"#"+y.id]||pos(x)-pos(y));
@@ -382,7 +396,7 @@ function vBit(){
     <div class="wk" tabindex="0" aria-label="Bitácora de la semana"><table><thead><tr><th class="nm">Nombre y punto</th>${cab}</tr></thead><tbody>${filas}</tbody></table></div>
     `;
   }else{
-    cuerpo=`<p class="mut">Horario por defecto: lunes a domingo, con el martes libre. Toca una persona para corregir punto, entrada, salida (por defecto 7:00 p. m.) y libre. Va en el orden de las zonas.</p>
+    cuerpo=`<p class="mut">Horario por defecto: lunes a domingo, con el martes libre. Toca una persona para corregir entrada, salida y libre (la salida es 9 horas después de la entrada). Va en el orden de las zonas.</p>
     ${AS.map(a=>{const bk=ES_BK(a),cam=CAMB[a.id],ab=HEXP.has(a.id);
       const lista=(a.punto&&!PUNTOS.includes(a.punto))?[a.punto,...PUNTOS]:PUNTOS;
       const pts=`<option value="" ${a.punto?"":"selected"}>(Sin punto)</option>`+lista.map(x=>`<option value="${esc(x)}" ${x===a.punto?"selected":""}>${esc(x)}</option>`).join("")+`<option value="__nuevo">＋ Agregar punto nuevo…</option>`;
