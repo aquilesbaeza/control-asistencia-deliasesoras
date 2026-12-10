@@ -28,6 +28,10 @@ const TRASH='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke=
 /* Nombre en Tipo Título solo para mostrar (Marcas, hoja y Excel de la semana); lo guardado no cambia. */
 const tit=s=>String(s).toLowerCase().replace(/(^|[\s-])(\p{L})/gu,(_,a,b)=>a+b.toUpperCase());
 const nomT=a=>esc(tit(a.nombre));
+/* Punto y nombre en 2 líneas parejas, cortadas por palabras. */
+const dos=s=>{const w=String(s||"").trim().split(/\s+/).filter(Boolean);let r=[w.join(" "),""],m=1e9;for(let i=1;i<w.length;i++){const a=w.slice(0,i).join(" "),b=w.slice(i).join(" "),x=Math.max(a.length,b.length);if(x<m){m=x;r=[a,b]}}return r};
+const d2=s=>dos(s).filter(Boolean).map(esc).join("<br>");
+const nom2=a=>d2(tit(a.nombre));
 const nomX=a=>a.nombre+(a.bk?" BK":"");
 const ptoX=a=>(a.punto||"");
 const isoDow=f=>new Date(f+"T00:00:00Z").getUTCDay();
@@ -50,7 +54,9 @@ const setPtoDia=(a,f,p)=>{const o=(DATOS.ptoDia[f]??={});if(p)o[a.id]=p;else del
 const sigDia=f=>{const d=new Date(f+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10)};
 /* Puntos distintos (en orden) en que estuvo una persona entre dos fechas. */
 const puntosEn=(a,f1,f2)=>{const r=[];for(let f=f1;f<=f2;f=sigDia(f)){const p=puntoDe(a,f)||"";if(!r.includes(p))r.push(p)}return r};
-const ptoLista=(ps,sep)=>ps.length===1&&!ps[0]?"":ps.map(x=>x||"sin punto").join(sep);
+const ptoLista=(ps,sep)=>ps.filter(Boolean).join(sep);
+/* "de A a B" sin texto para el punto vacío. */
+const deA=(p1,p2)=>[p1&&"de "+p1,p2&&"a "+p2].filter(Boolean).join(" ");
 /* Pone a la persona en el punto np desde "desde"; con "hasta" vuelve al punto que tenía después. Todo queda con fecha. */
 const asignarPunto=(a,np,desde,hasta)=>{
   a.ph??=[{d:"0000-00-00",p:a.punto}];const ph=a.ph,fin=hasta?sigDia(hasta):null,despues=fin?(histEn(ph,fin)||ph[0]).p:null;
@@ -64,7 +70,7 @@ const quitarMarca=(id,f)=>{if(DATOS.marcas[f])delete DATOS.marcas[f][id]};
 /* Si otro día de la semana ya está en Libre, el libre fijo no se pinta solo (evita dos libres pintados). */
 const libreResuelto=(a,f)=>semanaIso(f).some(x=>x!==f&&DATOS.est[x]&&DATOS.est[x][a.id]===4);
 const cambiosLista=(f1,f2)=>{const r=[],dd=d=>`${Number(d.slice(8))}/${Number(d.slice(5,7))}`;AS.forEach(a=>{
-  (a.bk?[]:a.ph||[]).forEach((x,i)=>{if(i&&x.d>=f1&&x.d<=f2)r.push(`Punto – ${nomX(a)}: de ${a.ph[i-1].p||"sin punto"} a ${x.p||"sin punto"} desde el ${dd(x.d)}`)});
+  (a.bk?[]:a.ph||[]).forEach((x,i)=>{if(i&&x.d>=f1&&x.d<=f2)r.push(`Punto – ${nomX(a)}: ${deA(a.ph[i-1].p,x.p)} desde el ${dd(x.d)}`)});
   (a.lh||[]).forEach((x,i)=>{if(i&&x.d>=f1&&x.d<=f2)r.push(`Libre – ${nomX(a)}: de ${SEMLARGO[a.lh[i-1].w]} a ${SEMLARGO[x.w]} desde el ${dd(x.d)}`)});
   (a.hh||[]).forEach((x,i)=>{if(i&&x.d>=f1&&x.d<=f2){const q=a.hh[i-1],t=[];if(q.e!==x.e)t.push(`entrada ${ampm(q.e)} a ${ampm(x.e)}`);if(q.s!==x.s)t.push(`salida ${ampm(q.s)} a ${ampm(x.s)}`);if(t.length)r.push(`Horario – ${nomX(a)}: ${t.join(", ")} desde el ${dd(x.d)}`)}})});return r};
 const darBaja=(id,f,m)=>{BAJAS.push({id,n:AX[id].nombre,p:AX[id].punto,d:Number(f.slice(8)),m});AX[id].baja=f;reconstruir()};
@@ -148,11 +154,18 @@ const setMarca=(id,f,tipo,h)=>{const m=((DATOS.marcas[f]??={})[id]??={});if(h){m
 const estDia=(a,f)=>{const e=DATOS.est[f]&&DATOS.est[f][a.id];if(e!=null)return e;if(tieneMarca(a.id,f))return 1;return libreAuto(a,f)&&!libreResuelto(a,f)?4:null};
 const setEst=(id,f,c)=>{const e=(DATOS.est[f]??={});if(c==null)delete e[id];else e[id]=c};
 const idsPunto=()=>PUNTOS;
-/* Lista de puntos para cualquier select: (Sin punto), todos los puntos y al final "＋ Nuevo punto". */
-const optsPunto=v=>`<option value="" ${v?"":"selected"}>(Sin punto)</option>${(v&&!PUNTOS.includes(v)?[v,...PUNTOS]:PUNTOS).map(x=>`<option value="${esc(x)}" ${x===v?"selected":""}>${esc(x)}</option>`).join("")}<option value="__nuevo">＋ Nuevo punto</option>`;
+/* Lista de puntos para cualquier select: vacío (quita el punto), todos los puntos y al final "＋ Nuevo punto". */
+const optsPunto=v=>`<option value="" ${v?"":"selected"}></option>${(v&&!PUNTOS.includes(v)?[v,...PUNTOS]:PUNTOS).map(x=>`<option value="${esc(x)}" ${x===v?"selected":""}>${esc(x)}</option>`).join("")}<option value="__nuevo">＋ Nuevo punto</option>`;
 /* Pide el nombre del punto nuevo; si ya existe usa el que hay. Queda guardado para todas las listas. */
 const nuevoPunto=()=>{const v=(prompt("Nombre del punto nuevo")||"").trim().replace(/\s+/g," ").toUpperCase();if(!v)return null;
   const ya=PUNTOS.find(x=>norm(x)===norm(v));if(ya)return ya;DATOS.puntos[v]=1;PUNTOS.push(v);PUNTOS.sort();return v};
+/* El punto en 2 líneas con la lista transparente encima (un select no parte líneas). t = texto visible (por defecto el punto). */
+const ptoSel=(dat,p,lab,t=p)=>`<label class="vp"><span>${d2(t)}</span><select class="psel" ${dat} data-v="${esc(p)}" aria-label="${lab}">${optsPunto(p)}</select></label>`;
+/* Ancho que necesita el texto más largo de la lista en 2 líneas. anchoPto: ancho estándar de una celda con punto. */
+const anchoTxt=(xs,font)=>{const c=(anchoTxt.c??=document.createElement("canvas").getContext("2d"));c.font=font+' "Plus Jakarta Sans",system-ui,sans-serif';return Math.ceil(Math.max(30,...xs.flatMap(p=>dos(p).map(l=>c.measureText(l).width)))*1.08)};
+const anchoPto=()=>anchoTxt(PUNTOS,"500 9px")+8;
+/* Columnas fijas Punto y Nombre lo más angostas posible (up = nombres en mayúscula, como en Reporte). */
+const anchos=up=>({pw:anchoPto()+4,nw:Math.min(up&&innerWidth<600?124:150,anchoTxt(AS.map(a=>up?a.nombre:tit(a.nombre)),up?"600 10px":"700 11px")+14)});
 let SEL=HOY_ISO===iso(ANIO,MES,hoyD.getDate())?hoyD.getDate():1, ACSEL={}, EJ={};
 const hh=m=>`${String(Math.floor(m/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`;
 
@@ -194,7 +207,7 @@ const salioAntes=(a,m,f)=>!!(m&&m.s&&mins(m.s)<mins(horasDe(a,f).s)-10&&(!m.e||m
 const alertasCelda=(a,d)=>{
   const m=a.marcas[d];if(!m)return[];
   const f=iso(ANIO,MES,d),h=horasDe(a,f),r=[],dd=x=>`${Number(x.slice(8))}/${Number(x.slice(5,7))}`;
-  (a.bk?[]:a.ph||[]).forEach((x,i)=>{if(!i||x.d>f||x.d<iso(ANIO,MES,1))return;for(let g=Number(x.d.slice(8));g<d;g++)if(a.marcas[g])return;r.push({k:"punto",c:"Nuevo punto",t:`Nuria, desde el ${dd(x.d)} ${a.nombre} pasó de ${a.ph[i-1].p||"sin punto"} a ${x.p||"sin punto"}.`})});
+  (a.bk?[]:a.ph||[]).forEach((x,i)=>{if(!i||x.d>f||x.d<iso(ANIO,MES,1))return;for(let g=Number(x.d.slice(8));g<d;g++)if(a.marcas[g])return;r.push({k:"punto",c:"Nuevo punto",t:`Nuria, desde el ${dd(x.d)} ${a.nombre} pasó ${deA(a.ph[i-1].p,x.p)}.`})});
   if(m.e&&tarde(a,m.e,f))r.push({k:"tarde",c:"Tardía",t:`Llegó tarde: entró a las ${ampm(m.e)} y su horario es a las ${ampm(h.e)}`});
   if(salioAntes(a,m,f))r.push({k:"sal",c:"Salió antes",t:`Salida anticipada: salió a las ${ampm(m.s)} y su horario termina a las ${ampm(h.s)}`});
   return r};
@@ -318,18 +331,18 @@ const ordenRep=()=>[...porZona(frMes()).map(x=>x.a),...AS.filter(a=>a.bk)];
 const ptoDias=(a,ds)=>ptoLista([...new Set(ds.map(d=>puntoDe(a,iso(ANIO,MES,d))||""))]," / ");
 const ausencias=()=>ordenRep().map(a=>{const l=Object.keys(a.estatus).map(Number).filter(d=>a.estatus[d]===2);return l.length?{a,n:l.length,l:l.map(fd).join(", "),p:ptoDias(a,l)}:null}).filter(Boolean);
 /* Tramos seguidos de un estatus (3 Incapacidad, 5 Vacaciones) dentro del mes: Del – Hasta. */
-const tramos=k=>{const r=[];ordenRep().forEach(a=>{let d1=0;for(let d=1;d<=DIAS_MES+1;d++){const on=d<=DIAS_MES&&a.estatus[d]===k;if(on&&!d1)d1=d;if(!on&&d1){r.push([a.nombre,ptoDias(a,[...Array(d-d1)].map((_,i)=>d1+i)),fd(d1),fd(d-1)]);d1=0}}});return r};
+const tramos=k=>{const r=[];ordenRep().forEach(a=>{let d1=0;for(let d=1;d<=DIAS_MES+1;d++){const on=d<=DIAS_MES&&a.estatus[d]===k;if(on&&!d1)d1=d;if(!on&&d1){r.push([ptoDias(a,[...Array(d-d1)].map((_,i)=>d1+i)),a.nombre,fd(d1),fd(d-1)]);d1=0}}});return r};
 const laboraron=d=>ordenRep().filter(a=>a.marcas[d]||a.estatus[d]===1);
 const comAuto=()=>comAutoRaw().filter(t=>!OCULTOS.includes(t));
 const comAutoRaw=()=>[...sinSalida().map(a=>`Falta la salida de ${a.nombre} (${fd(HOY)})`),...cambiosLista(iso(ANIO,MES,1),iso(ANIO,MES,DIAS_MES))];
 /* [clave, título, color, encabezados, filas]. Ausencia, Incapacidad y Vacaciones con el color de su estatus. */
 const SECS=()=>[
-  ["aus","Ausencias","F6B9A2",["Nombre","Punto","Días","Fechas"],ausencias().map(x=>[x.a.nombre,x.p,String(x.n),x.l])],
-  ["vac","Vacaciones","7FD3F0",["Nombre","Punto","Del","Hasta"],tramos(5)],
-  ["incap","Incapacidades","FFE24A",["Nombre","Punto","Del","Hasta"],tramos(3)],
-  ["ing","Ingresos","CFE8C4",["Nombre","Punto","Fecha de ingreso"],INGRESOS.map(x=>[x.n,x.p||(AX[x.id]&&puntoDe(AX[x.id],iso(ANIO,MES,x.d)))||"",fd(x.d)])],
-  ["baja","Bajas","C9CACC",["Nombre","Punto","Fecha","Motivo"],BAJAS.map(b=>[b.n,b.p||"",fd(b.d),b.m||""])],
-  ["feri","Feriado: laboraron","DCD0F5",["Nombre","Punto","Feriado","Marcas"],FERIADOS.flatMap(d=>laboraron(d).map(a=>{const m=a.marcas[d];return [a.nombre,puntoDe(a,iso(ANIO,MES,d))||"",fd(d),m?`${m.e?ampm(m.e):"—"} – ${m.s?ampm(m.s):"—"}`:"Asistencia"]}))],
+  ["aus","Ausencias","F6B9A2",["Punto","Nombre","Días","Fechas"],ausencias().map(x=>[x.p,x.a.nombre,String(x.n),x.l])],
+  ["vac","Vacaciones","7FD3F0",["Punto","Nombre","Del","Hasta"],tramos(5)],
+  ["incap","Incapacidades","FFE24A",["Punto","Nombre","Del","Hasta"],tramos(3)],
+  ["ing","Ingresos","CFE8C4",["Punto","Nombre","Fecha de ingreso"],INGRESOS.map(x=>[x.p||(AX[x.id]&&puntoDe(AX[x.id],iso(ANIO,MES,x.d)))||"",x.n,fd(x.d)])],
+  ["baja","Bajas","C9CACC",["Punto","Nombre","Fecha","Motivo"],BAJAS.map(b=>[b.p||"",b.n,fd(b.d),b.m||""])],
+  ["feri","Feriado: laboraron","DCD0F5",["Punto","Nombre","Feriado","Marcas"],FERIADOS.flatMap(d=>laboraron(d).map(a=>{const m=a.marcas[d];return [puntoDe(a,iso(ANIO,MES,d))||"",a.nombre,fd(d),m?`${m.e?ampm(m.e):"—"} – ${m.s?ampm(m.s):"—"}`:"Asistencia"]}))],
   ["com","Comentarios","E3ECEF",["Comentario"],[...comAuto(),...COMS].map(t=>[t])]];
 const del=(t,i)=>`<button class="x" data-del="${t}:${i}" aria-label="Quitar">✕</button>`;
 const wkNav=(l0)=>{const ini=Math.max(l0,1),fin=Math.min(l0+6,DIAS_MES);return `<div class="wkn"><button data-wk="-7" aria-label="Semana anterior">${I.prev}</button><button class="wkl" data-datebtn>${ini}–${fin} ${MESES[MES].slice(0,3).toLowerCase()}</button><input type="date" class="dj" data-jump tabindex="-1" aria-hidden="true" value="${ANIO}-${String(MES+1).padStart(2,"0")}-${String(SEL).padStart(2,"0")}"><button data-wk="7" aria-label="Semana siguiente">${I.next}</button></div>`};
@@ -337,19 +350,20 @@ const wkNav=(l0)=>{const ini=Math.max(l0,1),fin=Math.min(l0+6,DIAS_MES);return `
 const dato=(k,f)=>k==="vac"||k==="incap"?`${f[2]} – ${f[3]}`:k==="aus"?`${f[2]} ${f[2]==="1"?"día":"días"} · ${f[3]}`:f.slice(2).filter(Boolean).join(" · ");
 /* Reporte del mes: la tabla principal por zona, debajo la de Backups (el punto en cada celda) y los comentarios. */
 function vRep(){
-  const fr=frMes(),dias=[...Array(DIAS_MES)].map((_,i)=>i+1);let zp=null;
-  const tab=`<table style="width:${356+44*DIAS_MES}px">${colsTabla([92,124,...dias.map(()=>44),...Array(5).fill(28)])}`;
-  const cab=pto=>`<thead><tr><th class="pt">${pto?"PUNTO":""}</th><th class="n">NOMBRE</th>${dias.map(d=>`<th>${d}</th>`).join("")}${[1,2,3,4,5].map(k=>`<th class="t" style="background:var(--s${k})">${k}</th>`).join("")}</tr><tr class="l2"><th class="pt"></th><th class="n">${pto?MESES[MES].toUpperCase():"BACKUPS"}</th>${dias.map(d=>`<th>${DL[(dow(d)+6)%7]}</th>`).join("")}<th colspan="5">Totales</th></tr></thead>`;
+  const fr=frMes(),dias=[...Array(DIAS_MES)].map((_,i)=>i+1),W=Math.max(44,anchoPto()),{pw,nw}=anchos(1);let zp=null;
+  const tab=`<table style="width:${pw+nw+140+W*DIAS_MES}px;--pw:${pw}px">${colsTabla([pw,nw,...dias.map(()=>W),...Array(5).fill(28)])}`;
+  /* Encabezado; en Backups el Nombre ocupa Punto + Nombre. Totales con las 2 primeras letras del estatus y su color. */
+  const cab=pto=>`<thead><tr>${pto?'<th class="pt">PUNTO</th><th class="n">NOMBRE</th>':'<th class="n nbk" colspan="2">NOMBRE</th>'}${dias.map(d=>`<th${d===HOY?' class="hoy"':""}>${d}</th>`).join("")}${[1,2,3,4,5].map(k=>`<th class="t" style="background:var(--s${k});color:var(--s${k}i)">${ESTATUS[k].slice(0,2)}</th>`).join("")}</tr><tr class="l2">${pto?`<th class="pt"></th><th class="n">${MESES[MES].toUpperCase()}</th>`:'<th class="n nbk" colspan="2">BACKUPS</th>'}${dias.map(d=>`<th>${DL[(dow(d)+6)%7]}</th>`).join("")}<th colspan="5">Totales</th></tr></thead>`;
   const tots=a=>{const t=totales(a);return [1,2,3,4,5].map(k=>`<td class="t s${k}">${t[k]}</td>`).join("")};
   const filas=porZona(fr).map(({a,z})=>{const zr=z!==zp?`<tr class="zn"><th colspan="${DIAS_MES+7}"><span>${esc(z)}</span></th></tr>`:"";zp=z;
-    return zr+`<tr><td class="pt">${esc(ptoMes(a))}</td><td class="n">${esc(a.nombre)}</td>${dias.map(d=>{const c=a.estatus[d];return c?`<td style="background:var(--s${c});color:var(--s${c})">${c}</td>`:"<td></td>"}).join("")}${tots(a)}</tr>`}).join("");
-  /* Backups: el color es el estatus y encima el punto de ese día; tocarlo abre la lista de puntos (cambia solo ese día). */
-  const bks=AS.filter(a=>a.bk).map(a=>`<tr><td class="pt"></td><td class="n">${esc(a.nombre)}</td>${dias.map(d=>{const c=a.estatus[d],f=iso(ANIO,MES,d),p=puntoDe(a,f)||"";
-    return `<td class="bd"${c?` style="background:var(--s${c})"`:""}><label class="vp"><span>${esc(p.replace(/^MXM\s+/i,""))}</span><select class="psel" data-pdd="${a.id}:${f}" data-v="${esc(p)}" aria-label="Punto de ${nomT(a)} el día ${d}">${optsPunto(p)}</select></label></td>`}).join("")}${tots(a)}</tr>`).join("");
+    return zr+`<tr><td class="pt">${d2(ptoMes(a))}</td><td class="n">${d2(a.nombre)}</td>${dias.map(d=>{const c=a.estatus[d];return c?`<td style="background:var(--s${c});color:var(--s${c})">${c}</td>`:"<td></td>"}).join("")}${tots(a)}</tr>`}).join("");
+  /* Backups: solo el color del estatus; el punto se ve solo en Asistencia. Tocar la celda abre la lista de puntos (cambia solo ese día). */
+  const bks=AS.filter(a=>a.bk).map(a=>`<tr><td class="n nbk" colspan="2">${d2(a.nombre)}</td>${dias.map(d=>{const c=a.estatus[d],f=iso(ANIO,MES,d),p=puntoDe(a,f)||"";
+    return `<td class="bd"${c?` style="background:var(--s${c})"`:""}>${ptoSel(`data-pdd="${a.id}:${f}"`,p,`Punto de ${nomT(a)} el día ${d}`,c===1?p:"")}</td>`}).join("")}${tots(a)}</tr>`).join("");
   const autos=comAuto();
   /* Comentarios del mes: los mismos del Excel, solo los que tienen datos; Comentarios siempre, para escribir. */
   const secs=SECS().filter(([k,,,,fs])=>fs.length||k==="com").map(([k,t,,,fs])=>`<section class="rs ${k}"><div class="rsh"><b>${t}</b>${fs.length?`<em>${fs.length}</em>`:""}</div>
-      <div class="rsl">${fs.map((f,i)=>`<div class="rsf"><div>${k==="com"?`<span>${esc(f[0])}</span>`:`<b>${esc(f[0])}</b><small>${esc(f[1]||"Sin punto")}</small>`}</div>${f.length>2?`<span class="rsd">${esc(dato(k,f))}</span>`:""}${k!=="com"?"":i<autos.length?`<em class="auto">automático</em><button class="x" data-oc="${i}" aria-label="Quitar nota" title="Quitar nota">✕</button>`:`<button class="x" data-edcom="${i-autos.length}" aria-label="Editar" title="Editar">✎</button>${del("com",i-autos.length)}`}</div>`).join("")}</div>
+      <div class="rsl">${fs.map((f,i)=>`<div class="rsf"><div>${k==="com"?`<span>${esc(f[0])}</span>`:`${f[0]?`<small>${esc(f[0])}</small>`:""}<b>${esc(f[1])}</b>`}</div>${f.length>2?`<span class="rsd">${esc(dato(k,f))}</span>`:""}${k!=="com"?"":i<autos.length?`<em class="auto">automático</em><button class="x" data-oc="${i}" aria-label="Quitar nota" title="Quitar nota">✕</button>`:`<button class="x" data-edcom="${i-autos.length}" aria-label="Editar" title="Editar">✎</button>${del("com",i-autos.length)}`}</div>`).join("")}</div>
       ${k==="com"?`<div class="sb"><div class="campo"><label for="cm">Nuevo comentario</label><input id="cm" placeholder="Escribe lo que quieras"></div><button class="btn" data-act="addcom">Agregar</button>${OCULTOS.length?`<button class="btn" data-restoc="1">Restaurar ocultas (${OCULTOS.length})</button>`:""}</div>`:""}</section>`).join("");
   return top("Reporte",`${MESES[MES]} ${ANIO}`)+`<div class="scroll">
     <div class="card">
@@ -365,9 +379,9 @@ const lunesDe=d=>{const w=dow(d);return d-(w===0?6:w-1)};
 const hcorta=h=>{const[H,M]=h.split(":").map(Number);return `${H%12||12}:${String(M).padStart(2,"0")}`};
 /* ---------- Marcas: tabla de la semana por zona; las backup en tabla aparte ---------- */
 const ZONAS=[["San José Norte",["coronado","guadalupe"]],["San José Este",["curridabat","guayabos","sabanilla","san gerardo"]],["San José Sur",["san sebastian"]],["San José Oeste",["escazu","guachipelin","santa ana","ciudad colon"]],["Heredia",["santo domingo","san pablo","heredia","san isidro"]],["Alajuela",["alajuela","san ramon","ciudad quesada"]],["Cartago",["tejar","cartago"]],["Guanacaste",["liberia","guanacaste"]],["Puntarenas",["jaco","puntarenas"]],["Limón",["limon"]]];
-const ZORD=[...ZONAS.map(z=>z[0]),"Sin clasificar","Sin punto"];
+const ZORD=[...ZONAS.map(z=>z[0]),"Sin clasificar","Otros"];
 /* Zona de un punto: la clave más larga que aparezca como palabras en el nombre. */
-const zonaDe=p=>{if(!p)return"Sin punto";const t=` ${norm(p).replace(/[^a-z0-9]+/g," ")} `;let z="Sin clasificar",n=0;ZONAS.forEach(([zn,ks])=>ks.forEach(k=>{if(k.length>n&&t.includes(` ${k} `)){z=zn;n=k.length}}));return z};
+const zonaDe=p=>{if(!p)return"Otros";const t=` ${norm(p).replace(/[^a-z0-9]+/g," ")} `;let z="Sin clasificar",n=0;ZONAS.forEach(([zn,ks])=>ks.forEach(k=>{if(k.length>n&&t.includes(` ${k} `)){z=zn;n=k.length}}));return z};
 /* Semana vista y fecha de referencia para zona, punto y horario: hoy si cae en la semana; si no, el domingo. */
 const semVista=()=>{const sem=semanaIso(iso(ANIO,MES,SEL)),l0=lunesDe(SEL);return{sem,l0,dias:sem.map((_,i)=>l0+i),fr:sem.includes(HOY_ISO)?HOY_ISO:sem[6]}};
 /* Sin backups, por zona y luego por punto; dentro del punto, el orden de siempre. */
@@ -386,19 +400,19 @@ function celda(a,d){
 let NI={p:{n:"",p:"",e:"10:00"},b:{n:"",e:"10:00"}};
 const HORAS=[...Array(19)].map((_,i)=>hh(300+i*30));
 /* Fila de nuevo ingreso: k="p" tabla principal (nombre, punto, horario); k="b" Backups (nombre y horario; el punto va por día). */
-const filaNueva=k=>{const x=NI[k];return `<tr class="ni"><th class="nm${k==="b"?" nbk":""}"><input data-ni="${k}:n" placeholder="Nuevo ingreso" aria-label="Nuevo ingreso: nombre completo" autocomplete="off" value="${esc(x.n)}"><button class="btn" data-act="addni" data-k="${k}">Agregar</button></th>${k==="p"?`<td class="pt"><select class="psel" data-ni="p:p" data-v="${esc(x.p)}" aria-label="Punto">${optsPunto(x.p)}</select></td>`:'<td class="pt pv"></td>'}<td class="hr"><select class="psel" data-ni="${k}:e" aria-label="Entrada">${HORAS.map(h=>`<option value="${h}" ${h===x.e?"selected":""}>${ampm(h).replace(" a. m."," AM").replace(" p. m."," PM")}</option>`).join("")}</select></td><td class="hr">${hcorta(mas9(x.e))}</td><td colspan="14"></td></tr>`};
+const filaNueva=k=>{const x=NI[k];return `<tr class="ni">${k==="p"?`<td class="pt"><select class="psel" data-ni="p:p" data-v="${esc(x.p)}" aria-label="Punto">${optsPunto(x.p)}</select></td>`:""}<th class="nm${k==="b"?' nbk" colspan="2':""}"><input data-ni="${k}:n" placeholder="Nuevo ingreso" aria-label="Nuevo ingreso: nombre completo" autocomplete="off" value="${esc(x.n)}"><button class="btn" data-act="addni" data-k="${k}">Agregar</button></th><td class="hr"><select class="psel" data-ni="${k}:e" aria-label="Entrada">${HORAS.map(h=>`<option value="${h}" ${h===x.e?"selected":""}>${ampm(h).replace(" a. m."," AM").replace(" p. m."," PM")}</option>`).join("")}</select></td><td class="hr">${hcorta(mas9(x.e))}</td><td colspan="14"></td></tr>`};
 const horario=(a,fr,rs)=>{const h=horasDe(a,fr);return `<td class="hr" data-hor="${a.id}"${rs}>${hcorta(h.e)}</td><td class="hr" data-hor="${a.id}"${rs}>${hcorta(h.s)}</td>`};
 /* Anchos fijos por columna: la tabla Backups queda del mismo ancho que la principal y los días alineados. */
 const colsTabla=ws=>`<colgroup>${ws.map(w=>`<col style="width:${w}px">`).join("")}</colgroup>`;
-const COLS_MK=[108,130,56,56,...Array(14).fill(46)];
-const tabMk=()=>`<table style="min-width:${COLS_MK.reduce((a,b)=>a+b)}px">${colsTabla(COLS_MK)}`;
-const cabSem=(dias,pto)=>`<thead><tr><th class="nm${pto?"":" nbk"}" rowspan="2">Nombre</th>${pto?'<th class="pt" rowspan="2">Punto</th>':'<th class="pt pv" rowspan="2"></th>'}<th colspan="2">Horario</th>${dias.map((d,i)=>`<th colspan="2" class="${d===SEL?"sel":""}${d===HOY?" hoy":""}${esFer(d)?" fe":""}" data-sel="${d>=1&&d<=DIAS_MES?d:""}">${DS[i]} <b>${new Date(Date.UTC(ANIO,MES,d)).getUTCDate()}</b></th>`).join("")}</tr><tr class="h2r">${"<th>Entrada</th><th>Salida</th>".repeat(8)}</tr></thead>`;
+/* Punto y Nombre fijos y angostos: en el celular (390 px) se ve también el día de hoy completo. */
+const tabMk=()=>{const{pw,nw}=anchos(),c=[pw,nw,56,56,...Array(14).fill(Math.max(46,Math.ceil(anchoPto()/2)))];return `<table style="min-width:${c.reduce((a,b)=>a+b)}px;--pw:${pw}px">${colsTabla(c)}`};
+const cabSem=(dias,pto)=>`<thead><tr>${pto?'<th class="pt" rowspan="2">Punto</th><th class="nm" rowspan="2">Nombre</th>':'<th class="nm nbk" colspan="2" rowspan="2">Nombre</th>'}<th colspan="2">Horario</th>${dias.map((d,i)=>`<th colspan="2" class="${d===SEL?"sel":""}${d===HOY?" hoy":""}${esFer(d)?" fe":""}" data-sel="${d>=1&&d<=DIAS_MES?d:""}">${DS[i]} <b>${new Date(Date.UTC(ANIO,MES,d)).getUTCDate()}</b></th>`).join("")}</tr><tr class="h2r">${"<th>Entrada</th><th>Salida</th>".repeat(8)}</tr></thead>`;
 function vBit(){
   const {sem,l0,dias,fr}=semVista();let zp=null;
   const filas=porZona(fr).map(({a,z})=>{const zr=z!==zp?`<tr class="zn" data-z="1"><th colspan="18"><span>${esc(z)}</span></th></tr>`:"";zp=z;
-    return zr+`<tr data-q="${llave(a)}"><th class="nm" data-nm="${a.id}">${nomT(a)}</th><td class="pt"><select class="psel" data-pt="${a.id}" data-v="${esc(puntoDe(a,fr)||"")}" aria-label="Punto de ${nomT(a)}">${optsPunto(puntoDe(a,fr)||"")}</select>${puntosEn(a,sem[0],sem[6]).length>1?`<small>${esc(ptoSem(a,sem,fr))}</small>`:""}</td>${horario(a,fr,"")}${dias.map(d=>celda(a,d)).join("")}</tr>`}).join("");
+    return zr+`<tr data-q="${llave(a)}"><td class="pt">${ptoSel(`data-pt="${a.id}"`,puntoDe(a,fr)||"",`Punto de ${nomT(a)}`)}${puntosEn(a,sem[0],sem[6]).length>1?`<small>${esc(ptoSem(a,sem,fr))}</small>`:""}</td><th class="nm" data-nm="${a.id}">${nom2(a)}</th>${horario(a,fr,"")}${dias.map(d=>celda(a,d)).join("")}</tr>`}).join("");
   const bks=AS.filter(a=>a.bk).map(a=>{const q=`data-q="${llave(a)}"`;
-    return `<tr ${q}><th class="nm nbk" rowspan="2" data-nm="${a.id}">${nomT(a)}</th><td class="pt pv" rowspan="2"></td>${horario(a,fr,' rowspan="2"')}${dias.map((d,i)=>d<1||d>DIAS_MES?'<td class="fuera" colspan="2"></td>':`<td colspan="2" class="bp"><select class="psel" data-pdd="${a.id}:${sem[i]}" data-v="${esc(puntoDe(a,sem[i])||"")}" aria-label="Punto del día ${d}">${optsPunto(puntoDe(a,sem[i])||"")}</select></td>`).join("")}</tr><tr ${q}>${dias.map(d=>celda(a,d)).join("")}</tr>`}).join("");
+    return `<tr ${q}><th class="nm nbk" colspan="2" rowspan="2" data-nm="${a.id}">${nom2(a)}</th>${horario(a,fr,' rowspan="2"')}${dias.map((d,i)=>d<1||d>DIAS_MES?'<td class="fuera" colspan="2"></td>':`<td colspan="2" class="bp">${ptoSel(`data-pdd="${a.id}:${sem[i]}"`,puntoDe(a,sem[i])||"",`Punto del día ${d}`)}</td>`).join("")}</tr><tr ${q}>${dias.map(d=>celda(a,d)).join("")}</tr>`}).join("");
   return top("Marcas",`${SEMLARGO[hoyD.getDay()]} ${hoyD.getDate()} de ${MESES[hoyD.getMonth()].toLowerCase()} de ${hoyD.getFullYear()}`)+`<div class="scroll">
     <div style="display:flex;gap:8px;align-items:center"><button class="btn" data-act="leer" aria-label="Subir fotos">${I.cam}Subir</button><button class="btn" data-act="bajarsemana" aria-label="Exportar marcas de la semana a Excel" title="Exportar marcas de la semana a Excel">${I.xls}</button><button class="btn" data-act="feri" aria-label="Feriados del mes" title="Feriados del mes">${I.fer}</button>${buscador()}</div>
     <input id="archivos" type="file" accept="image/*" multiple hidden>
@@ -410,19 +424,20 @@ function vBit(){
 
 /* ---------- Visitas: mismo diseño que Marcas, todo el mes; Nuria toca el día en que visitó: la celda queda verde ---------- */
 const visitada=(id,f)=>!!(DATOS.visitas[f]&&DATOS.visitas[f][id]);
-const celVis=(a,d,f,bk,cl)=>{const v=visitada(a.id,f),p=puntoDe(a,f)||"";
-  return `<td data-vis="${a.id}:${d}" class="vd${cl}${v?" visto":""}" role="button" aria-pressed="${v}" aria-label="${nomT(a)}, día ${d}">${bk?`<label class="vp"><span>${esc(p||"Sin punto")}</span><select class="psel" data-pdd="${a.id}:${f}" data-v="${esc(p)}" aria-label="Punto del día ${d}">${optsPunto(p)}</select></label>`:""}</td>`};
+/* Domingo = libre de Nuria: gris con "Libre" (en backups en lugar del punto); igual se puede marcar la visita. */
+const celVis=(a,d,f,bk,cl)=>{const v=visitada(a.id,f),p=puntoDe(a,f)||"",dom=isoDow(f)===0,t=dom?"Libre":bk?d2(p):"";
+  return `<td data-vis="${a.id}:${d}" class="vd${cl}${dom?" dom":""}${v?" visto":""}" role="button" aria-pressed="${v}" aria-label="${nomT(a)}, día ${d}">${t?`<span class="vt">${t}</span>`:""}</td>`};
 function vVis(){
-  const fs=[...Array(DIAS_MES)].map((_,i)=>iso(ANIO,MES,i+1)),fr=fs.includes(HOY_ISO)?HOY_ISO:fs[fs.length-1],sv=semanaIso(HOY_ISO);let zp=null;
+  const fs=[...Array(DIAS_MES)].map((_,i)=>iso(ANIO,MES,i+1)),fr=fs.includes(HOY_ISO)?HOY_ISO:fs[fs.length-1],sv=semanaIso(HOY_ISO),W=Math.max(56,anchoPto()),{pw,nw}=anchos();let zp=null;
   /* ws = empieza semana (lunes): borde grueso; wv = semana vigente. */
   const cl=fs.map((f,i)=>`${isoDow(f)===1&&i?" ws":""}${sv.includes(f)?" wv":""}`);
-  const tab=`<table style="width:${238+56*fs.length}px">${colsTabla([108,130,...fs.map(()=>56)])}`;
-  const cab=pto=>`<thead><tr><th class="nm${pto?"":" nbk"}">Nombre</th><th class="pt${pto?"":" pv"}">${pto?"Punto":""}</th>${fs.map((f,i)=>`<th class="vd${cl[i]}${f===HOY_ISO?" sel":""}">${DS[(isoDow(f)+6)%7]} <b>${i+1}</b></th>`).join("")}</tr></thead>`;
+  const tab=`<table style="width:${pw+nw+W*fs.length}px;--dw:${W}px;--pw:${pw}px">${colsTabla([pw,nw,...fs.map(()=>W)])}`;
+  const cab=pto=>`<thead><tr>${pto?'<th class="pt">Punto</th><th class="nm">Nombre</th>':'<th class="nm nbk" colspan="2">Nombre</th>'}${fs.map((f,i)=>`<th class="vd${cl[i]}${f===HOY_ISO?" sel hoy":""}">${DS[(isoDow(f)+6)%7]} <b>${i+1}</b></th>`).join("")}</tr></thead>`;
   const filas=porZona(fr).map(({a,z})=>{const zr=z!==zp?`<tr class="zn" data-z="1"><th colspan="${2+fs.length}"><span>${esc(z)}</span></th></tr>`:"";zp=z;
-    return zr+`<tr data-q="${llave(a)}"><th class="nm">${nomT(a)}</th><td class="pt"><select class="psel" data-pt="${a.id}" data-v="${esc(puntoDe(a,fr)||"")}" aria-label="Punto de ${nomT(a)}">${optsPunto(puntoDe(a,fr)||"")}</select></td>${fs.map((f,i)=>celVis(a,i+1,f,0,cl[i])).join("")}</tr>`}).join("");
-  const bks=AS.filter(a=>a.bk).map(a=>`<tr data-q="${llave(a)}"><th class="nm nbk">${nomT(a)}</th><td class="pt pv"></td>${fs.map((f,i)=>celVis(a,i+1,f,1,cl[i])).join("")}</tr>`).join("");
+    return zr+`<tr data-q="${llave(a)}"><td class="pt">${ptoSel(`data-pt="${a.id}"`,puntoDe(a,fr)||"",`Punto de ${nomT(a)}`)}</td><th class="nm">${nom2(a)}</th>${fs.map((f,i)=>celVis(a,i+1,f,0,cl[i])).join("")}</tr>`}).join("");
+  const bks=AS.filter(a=>a.bk).map(a=>`<tr data-q="${llave(a)}"><th class="nm nbk" colspan="2">${nom2(a)}</th>${fs.map((f,i)=>celVis(a,i+1,f,1,cl[i])).join("")}</tr>`).join("");
   return top("Visitas",`${MESES[MES]} ${ANIO}`)+`<div class="scroll">
-    <p class="mut">Toca el día en que visitaste el punto: la celda queda en verde. Toca otra vez para quitarlo. En las backup, toca el nombre del punto para cambiarlo (solo ese día).</p>
+    <p class="mut">Toca el día en que visitaste el punto: la celda queda en verde. Toca otra vez para quitarlo. En las backup se ve el punto de cada día; se cambia en Marcas o en Reporte.</p>
     ${buscador()}
     <div class="wkn"><button data-mes="-1" aria-label="Mes anterior">${I.prev}</button><span class="wkl">${MESES[MES]} ${ANIO}</span><button data-mes="1" aria-label="Mes siguiente">${I.next}</button></div>
     <div class="wk mk vk" tabindex="0" aria-label="Visitas del mes">${tab}${cab(1)}<tbody>${filas}</tbody></table></div>
@@ -461,8 +476,8 @@ function pintarHoja(){
 /* ---------- Desplegable del día: se abre pegado a la celda (hacia arriba si cabe). Cada opción se aplica y guarda al momento. ---------- */
 let POP=null;
 const popHTML=()=>{const{id,f}=POP,m=(DATOS.marcas[f]&&DATOS.marcas[f][id])||{},e=DATOS.est[f]&&DATOS.est[f][id],c=AX[id].estatus[Number(f.slice(8))];
-  return `<div class="pph">${DS[(isoDow(f)+6)%7]} ${Number(f.slice(8))}</div><div class="ppl">Entrada</div>${selHora("pe",m.e||"")}<div class="ppl">Salida</div>${selHora("ps",m.s||"")}
-    <div class="ppo">${[1,2,3,4,5].map(k=>{const b=`<button class="s${k}" data-pst="${k}" aria-pressed="${c===k}">${k} ${ESTATUS[k]}</button>`;if(k!==3&&k!==5)return b;
+  return `<div class="pph">${DS[(isoDow(f)+6)%7]} ${Number(f.slice(8))}<button class="ppx" data-ppx aria-label="Cerrar" title="Cerrar">✕</button></div><div class="ppl">Entrada</div>${selHora("pe",m.e||"")}<div class="ppl">Salida</div>${selHora("ps",m.s||"")}
+    <div class="ppo">${[2,3,4,5].map(k=>{const b=`<button class="s${k}" data-pst="${k}" aria-pressed="${c===k}">${k} ${ESTATUS[k]}</button>`;if(k!==3&&k!==5)return b;
       /* Incapacidad y Vacaciones: fechas Del y Hasta dentro de su color. */
       const r=POP.rg&&POP.rg.k===k?POP.rg:{d1:f,d2:f};
       return `<div class="ppb s${k}${c===k?" on":""}">${b}<div class="ppr"><label>Del<input type="date" data-rg="${k}:d1" value="${r.d1}"></label><label>Hasta<input type="date" data-rg="${k}:d2" value="${r.d2}"></label></div></div>`}).join("")}<button class="s0" data-pst="0" aria-pressed="${e===0}">Blanco</button></div>`};
@@ -582,10 +597,10 @@ function pintar(){
   const s=document.querySelector(".scroll"), y=s?s.scrollTop:0, clave=k+"|"+claveMes()+"|"+(k==="bit"?lunesDe(SEL):""), sx=[...document.querySelectorAll(".wk,.prev")].map(w=>[w.scrollLeft,w.scrollTop]);
   $("app").innerHTML=v;
   const n=document.querySelector(".scroll"); if(n)n.scrollTop=clave===prevVista?y:0;
-  /* Al repintar se conserva el desplazamiento de las tablas; al entrar a Visitas se va a la semana vigente sin que la tapen las columnas fijas. */
+  /* Al repintar se conserva el desplazamiento de las tablas; al entrar (Marcas, Visitas, Reporte) el día de hoy queda justo después de las columnas fijas. */
   const ws=[...document.querySelectorAll(".wk,.prev")];
   if(clave===prevVista)ws.forEach((w,i)=>{if(sx[i]){w.scrollLeft=sx[i][0];w.scrollTop=sx[i][1]}});
-  else if(k==="vis")ws.forEach(w=>{const c=w.querySelector("thead th.wv");if(c)w.scrollLeft+=c.getBoundingClientRect().left-[...w.querySelectorAll("thead th.nm,thead th.pt")].filter(x=>getComputedStyle(x).left!=="auto").reduce((t,x)=>Math.max(t,x.getBoundingClientRect().right),w.getBoundingClientRect().left)});
+  else ws.forEach(w=>{const c=w.querySelector("thead th.hoy");if(c)w.scrollLeft+=c.getBoundingClientRect().left-[...w.querySelectorAll("thead th.nm,thead th.pt,thead th.n")].filter(x=>getComputedStyle(x).left!=="auto").reduce((t,x)=>Math.max(t,x.getBoundingClientRect().right),w.getBoundingClientRect().left)});
   prevVista=clave;
   filtrar();
 }
@@ -598,7 +613,7 @@ function irAFecha(y,m,d){ANIO=y;MES=m;reconstruir();SEL=d}
 function moverSel(dl){const x=new Date(Date.UTC(ANIO,MES,SEL+dl));irAFecha(x.getUTCFullYear(),x.getUTCMonth(),x.getUTCDate())}
 
 document.addEventListener("click",e=>{
-  if(POP){const ps=e.target.closest("[data-pst]");if(ps){ponerEstatus(Number(ps.dataset.pst));return}
+  if(POP){if(e.target.closest("[data-ppx]")){cerrarPop();return}const ps=e.target.closest("[data-pst]");if(ps){ponerEstatus(Number(ps.dataset.pst));return}
     if(!e.target.closest("#pop")&&!e.target.closest("[data-cel]")){cerrarPop();return}}
   const go=e.target.closest("[data-go]");
   if(go){ir(go.dataset.go);refrescar();return}

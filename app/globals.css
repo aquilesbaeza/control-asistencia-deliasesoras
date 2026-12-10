@@ -263,29 +263,34 @@ button.chip{border:0;cursor:pointer;font-weight:800}
 .wk.mk thead th{height:26px;padding:2px;font-size:11px;font-weight:700;z-index:3}
 .wk.mk thead th b{font-size:12px}
 .wk.mk thead tr.h2r th{top:26px;height:20px;font-size:10px;background:#548235;color:#fff}
-.wk.mk th.nm{min-width:108px;max-width:108px;width:108px;font-size:11.5px;font-weight:700;line-height:1.2;padding:4px 6px}
+.wk.mk th.nm{left:var(--pw,0);min-width:0;max-width:none;width:auto;font-size:11px;font-weight:700;line-height:1.2;padding:4px 6px}
+.wk.mk th.nm.nbk{left:0}
 .wk.mk thead th.nm,.wk.mk thead th.pt{z-index:4;background:#548235;color:#fff}
-.wk.mk .pt{text-align:left;width:130px;padding:4px 6px;font-size:10.5px;font-weight:600;color:#57585A}
+.wk.mk .pt{position:sticky;left:0;z-index:2;background:#fff;text-align:left;padding:4px 6px;font-size:10.5px;font-weight:500;color:#57585A}
+.wk.mk tr.ni>.pt{background:#F6FBFC}
 .wk.mk td.hr,.wk.mk td[data-cel]{cursor:pointer}
 .wk.mk td.hr{background:#F6F8F9;color:#57585A;font-weight:600}
 .wk.mk td.st{font-size:11px;font-weight:700}
 .wk.mk td.tarde{color:#B3171F;font-weight:800}
-.wk.mk td.bp{font-size:9.5px;font-weight:700;color:#57585A;background:#F6F8F9;overflow-wrap:anywhere}
+.wk.mk td.bp{background:#F6F8F9;padding:0}
 .wk.mk select.psel{appearance:none;-webkit-appearance:none;border:0;background:transparent;font:inherit;font-weight:600;color:#57585A;width:100%;padding:2px 0;cursor:pointer;text-overflow:ellipsis}
 .wk.mk select.psel:hover{color:#1D2326;text-decoration:underline}
-.wk.mk td.bp select.psel{text-align:center;text-align-last:center;font-size:9.5px;font-weight:700}
 .wk.mk td.pt small{display:block;font-size:9.5px;color:#7D878C}
 .wk.mk tr.zn th{background:#E3ECEF;color:#57585A;text-align:left;font-size:12px;font-weight:800;padding:5px 0}
 .wk.mk tr.zn th span{position:sticky;left:8px}
 .wk.mk tr.ni>*{background:#F6FBFC}.wk.mk tr.ni th.nm input{width:100%;font:inherit;font-size:11px;font-weight:600;border:1px solid #BFE3EA;border-radius:6px;padding:4px 5px;background:#fff;margin-bottom:4px}.wk.mk tr.ni .btn{min-height:24px;padding:3px 10px;font-size:11px}.wk.mk tr.ni td.hr{min-width:56px}.wk.mk tr.ni td.hr select.psel{text-align:center;text-align-last:center;font-size:10px}
-@media (min-width:600px){.wk.mk .pt{position:sticky;left:108px;z-index:1;background:#fff;box-shadow:2px 0 0 #D7DEE1}.wk.mk tr.ni>.pt{background:#F6FBFC}.wk.mk thead th.pt{z-index:4;background:#548235}}
-/* Visitas: mismo diseño que Marcas, con días en celdas cuadradas */
+/* Punto en 2 líneas: un solo tamaño, sin negrita, centrado en la celda; la lista de puntos va encima, transparente */
+.vp{position:relative;display:flex;align-items:center;justify-content:center;min-height:30px;text-align:center;font:500 9px/1.2 var(--f);color:#1D2326;cursor:pointer}
+.vp span{white-space:nowrap}
+.vp select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.pt .vp{justify-content:flex-start;text-align:left;color:#57585A}
+/* Visitas: mismo diseño que Marcas, con días en celdas cuadradas (--dw = ancho del punto más largo en 2 líneas) */
 .wk.vk{width:fit-content;max-width:100%;min-height:0}
-.wk.mk.vk td.vd,.wk.mk.vk th.vd{width:56px;min-width:56px;max-width:56px}
-.wk.mk.vk td.vd{height:56px;padding:0;cursor:pointer;user-select:none;vertical-align:top}
+.wk.mk.vk td.vd,.wk.mk.vk th.vd{min-width:0}
+.wk.mk.vk td.vd{height:var(--dw);padding:0;cursor:pointer;user-select:none;vertical-align:middle}
 .wk.mk.vk td.visto{background:#92D050}
-.wk.vk .vp{position:relative;display:block;height:34px;padding:3px 2px 0;overflow:hidden;font-size:8.5px;font-weight:700;line-height:1.1;color:#57585A;overflow-wrap:anywhere;cursor:pointer}
-.wk.vk .vp select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.wk.vk td.vd .vt{display:block;font:500 9px/1.2 var(--f);color:#1D2326;white-space:nowrap}
+.wk.mk.vk td.vd.dom:not(.visto){background:#C9CACC}
 /* Backups: Nombre ocupa Nombre + Punto (la columna Punto queda vacía y unida al nombre) */
 .wk.mk th.nbk{box-shadow:none;border-right:0}
 /* Visitas: separación entre semanas y semana vigente (tono suave, distinto del verde de visitada) */
@@ -302,7 +307,8 @@ button.chip{border:0;cursor:pointer;font-weight:800}
 .bq:focus-within{outline:3px solid var(--teal);outline-offset:2px}
 /* Desplegable del día en Marcas */
 .pop{position:fixed;z-index:45;width:236px;max-height:calc(100dvh - 16px);overflow:auto;background:#fff;border-radius:14px;padding:8px;box-shadow:0 12px 32px -8px rgba(0,0,0,.4),0 0 0 1px #DCE6E9;display:flex;flex-direction:column;gap:4px}
-.pop .pph{font-size:11px;font-weight:800;color:#57585A}
+.pop .pph{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;color:#57585A}
+.pop .ppx{width:28px;height:28px;border-radius:8px;background:#57585A;color:#fff;font-size:13px;line-height:1}
 .pop .ppl{font-size:10.5px;font-weight:700;color:#57585A}
 .pop .h3{display:flex;width:100%}.pop .h3 select{font-size:13px!important;padding:5px 0!important}
 .pop .ppo{display:flex;flex-direction:column;gap:3px;margin-top:4px}
@@ -324,19 +330,18 @@ button.chip{border:0;cursor:pointer;font-weight:800}
 .scroll:has(.prev.mes){padding-inline:max(16px,calc((100% - 1400px)/2))}
 .prev.mes table{min-width:0;table-layout:fixed}
 .prev.mes th,.prev.mes td{min-width:22px;height:24px;font-size:10.5px}
-.prev.mes .pt{min-width:92px;max-width:92px;text-align:left;padding:0 6px;font-size:9.5px;line-height:1.1;font-weight:600;color:#57585A}
-.prev.mes td.pt{background:#fff}
-.prev.mes .n{min-width:124px;max-width:124px;white-space:normal;line-height:1.15;font-size:11px;z-index:1}
+.prev.mes td{height:30px}
+.prev.mes .pt{position:sticky;left:0;z-index:1;min-width:0;text-align:left;padding:0 6px;font-size:9px;line-height:1.2;font-weight:500;color:#57585A}
+.prev.mes td.pt{background:#fff}.prev.mes th.pt{font-size:10.5px;font-weight:700;color:#1D2326}
+.prev.mes .n{left:var(--pw,0);min-width:0;white-space:normal;line-height:1.15;font-size:10px;z-index:1}
+.prev.mes .n.nbk{left:0}
 .prev.mes td.t{min-width:26px}
 .prev.mes tr.zn th{background:#E3ECEF;color:#57585A;text-align:left;font-size:11.5px;font-weight:800;padding:4px 0}
 .prev.mes tr.zn th span{position:sticky;left:8px}
 .card>.sub{display:block;margin:14px 0 6px}
-/* Backups del mes: el punto del día encima del color del estatus; tocarlo abre la lista de puntos */
+/* Backups del mes: solo el color del estatus (en Asistencia, el punto); tocar la celda abre la lista de puntos */
 .prev.mes td.bd{height:34px;padding:0;vertical-align:middle}
-.prev.mes .vp{position:relative;display:flex;align-items:center;justify-content:center;height:34px;padding:1px;overflow:hidden;font-size:6.5px;font-weight:700;line-height:1.05;color:#1D2326;letter-spacing:-.3px;text-align:center;cursor:pointer}
-.prev.mes .vp span{min-width:0;max-width:100%}
-.prev.mes .vp select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
-@media (min-width:600px){.prev.mes .pt{position:sticky;left:0;z-index:1}.prev.mes .n{left:92px}}
+.prev.mes td.bd .vp{height:34px}
 /* Reporte: secciones debajo del Excel, cada una con el color de su estatus */
 .rs{--c:#E3ECEF;--ci:#57585A;background:#fff;border-radius:16px;overflow:hidden;border:1px solid color-mix(in srgb,var(--c) 80%,#fff);box-shadow:0 1px 2px rgba(20,40,50,.05),0 8px 20px -14px rgba(20,40,50,.35)}
 .rs.aus{--c:var(--s2);--ci:var(--s2i)}.rs.vac{--c:var(--s5);--ci:var(--s5i)}.rs.incap{--c:var(--s3);--ci:var(--s3i)}.rs.ing{--c:var(--s1);--ci:var(--s1i)}.rs.baja{--c:var(--s4);--ci:var(--s4i)}.rs.feri{--c:var(--fe);--ci:var(--fei)}.rs.com{--c:#E2F6FA;--ci:#0B6A7D}
