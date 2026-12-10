@@ -65,7 +65,7 @@ const libreResuelto=(a,f)=>semanaIso(f).some(x=>x!==f&&DATOS.est[x]&&DATOS.est[x
 /* La semana tiene libre si algún día está en Libre (o su día libre fijo quedó vacío); o si toda la semana es incapacidad/vacaciones. */
 const libreOk=(a,f)=>{const sem=semanaIso(f),es=x=>DATOS.est[x]&&DATOS.est[x][a.id];
   if(sem.some(x=>es(x)===4||(libreAuto(a,x)&&!tieneMarca(a.id,x)&&es(x)==null)))return true;
-  return sem.filter(x=>!libreAuto(a,x)).every(x=>(es(x)===3||es(x)===5)&&!tieneMarca(a.id,x))};
+  return sem.filter(x=>!libreAuto(a,x)&&(x<=HOY_ISO||es(x)!=null||tieneMarca(a.id,x))).every(x=>(es(x)===3||es(x)===5)&&!tieneMarca(a.id,x))};
 const libreFalta=(a,f)=>libreAuto(a,f)&&!libreOk(a,f);
 const libreTrabajado=(a,f,sm)=>sm?(libreAuto(a,f)&&!libreResuelto(a,f)):(libreFalta(a,f)&&tieneMarca(a.id,f));
 /* Una sola persona libre por semana: deja un solo día libre (n) y el resto trabajado. */
@@ -332,7 +332,7 @@ const sec=(k,titulo,sub,cuerpo,n=0,tipo="man")=>{const on=n>0&&!INC.no[k],ab=!!I
 
 const activa=k=>{const n={baja:BAJAS.length,ing:INGRESOS.length,aus:ausencias().length,tard:tardias().length,sant:anticipadas().length,feri:FERIADOS.length,incap:INCAPS.length,com:comAuto().length+COMS.length}[k];return n>0&&!INC.no[k]};
 const comAuto=()=>comAutoRaw().filter(t=>!OCULTOS.includes(t));
-const comAutoRaw=()=>[...sinSalida().map(a=>`Falta la salida de ${a.nombre} (${fd(HOY)})`),...comPuntos(),...cambiosLista(iso(ANIO,MES,1),iso(ANIO,MES,DIAS_MES)).filter(x=>!x.startsWith("Punto")),...choquesLibre().map(x=>`Marcó en su día libre: ${nomX(x.a)} (${fd(x.d)}). Falta definir el libre.`)];
+const comAutoRaw=()=>[...sinSalida().map(a=>`Falta la salida de ${a.nombre} (${fd(HOY)})`),...comPuntos(),...cambiosLista(iso(ANIO,MES,1),iso(ANIO,MES,DIAS_MES)).filter(x=>!x.startsWith("Punto")),...choquesLibre().map(x=>`Falta definir el libre de la semana: ${nomX(x.a)} (${fd(x.d)}).`)];
 function notasExcel(){
   const bl=(t,ls)=>`<div class="xh">${t}</div>${ls.map(x=>`<div class="xl2">${x}</div>`).join("")}`;
   let h="";
@@ -495,6 +495,7 @@ function notasDatos(){
   {const ob=[];AS.forEach(a=>Object.keys(a.marcas).forEach(d=>alertasCelda(a,Number(d)).forEach(x=>ob.push(`${nomX(a)} · ${fd(Number(d))} · ${x.t}`))));if(ob.length)b("OBSERVACIONES DE LAS MARCAS",ob)}
   return o;
 }
+const pendientes=()=>{const n=choquesLibre().length;return n?`. Quedan ${n} libres por asignar`:""};
 async function bajarSemana(){
   await guardarSiCambio();
   const l0=lunesDe(SEL),dias=[0,1,2,3,4,5,6].map(i=>l0+i),L=["L","K","M","J","V","S","D"];
@@ -508,7 +509,7 @@ async function bajarSemana(){
     if(!r.ok)throw new Error();
     const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");
     a.href=url;a.download=`Asistencia ${cuerpo.titulo}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
-    toast("Excel de la semana descargado");
+    toast("Excel de la semana descargado"+pendientes());
   }catch(e){toast("No se pudo crear el Excel. Intenta otra vez.")}
 }
 async function bajarExcel(){
@@ -521,7 +522,7 @@ async function bajarExcel(){
     if(!r.ok)throw new Error();
     const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");
     a.href=url;a.download=`Asistencia ${cuerpo.titulo}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
-    toast("Excel descargado");
+    toast("Excel descargado"+pendientes());
   }catch(e){toast("No se pudo crear el Excel. Intenta otra vez.")}
 }
 
@@ -625,8 +626,8 @@ document.addEventListener("click",e=>{
     case"addcom":{const t=$("cm").value.trim();if(!t)break;COMS.push(t);toast("Comentario agregado");pintar();break}
     case"quitarferi":{const d=Number($("ff").value.slice(8)),k=FERIADOS.indexOf(d);if(k<0){toast("Ese día no está como feriado");break}const q=(FEX[d]||[]).length;if(q&&!confirm(`¿Quitar el feriado ${fd(d)}? También se borra la lista de ${q} persona${q>1?"s":""} que agregaste a mano.`))break;FERIADOS.splice(k,1);delete FEX[d];toast("Feriado quitado");pintar();break}
     case"addferi":{const d=Number($("ff").value.slice(8));if(d&&!FERIADOS.includes(d))FERIADOS.push(d);FERIADOS.sort((x,y)=>x-y);toast("Feriado agregado");pintar();break}
-    case"bajar":if(choquesLibre().length){toast("Hay un día libre por asignar: toca la celda con “Asignar libre”");BV="dia";ir("bit");break}bajarExcel();break;
-    case"bajarsemana":if(choquesLibre().length){toast("Hay un día libre por asignar: toca la celda con “Asignar libre”");break}bajarSemana();break;
+    case"bajar":bajarExcel();break;
+    case"bajarsemana":bajarSemana();break;
   }
   guardarSiCambio();
 });
