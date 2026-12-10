@@ -66,7 +66,7 @@ const libreResuelto=(a,f)=>semanaIso(f).some(x=>x!==f&&DATOS.est[x]&&DATOS.est[x
 const libreOk=(a,f)=>{const sem=semanaIso(f),es=x=>DATOS.est[x]&&DATOS.est[x][a.id];
   if(sem.some(x=>es(x)===4||(libreAuto(a,x)&&!tieneMarca(a.id,x)&&es(x)==null)))return true;
   return sem.filter(x=>!libreAuto(a,x)&&(x<=HOY_ISO||es(x)!=null||tieneMarca(a.id,x))).every(x=>(es(x)===3||es(x)===5)&&!tieneMarca(a.id,x))};
-const libreFalta=(a,f)=>libreAuto(a,f)&&!libreOk(a,f);
+const libreFalta=(a,f)=>semanaIso(f)[0]===semanaIso(HOY_ISO)[0]&&libreAuto(a,f)&&!libreOk(a,f);
 const libreTrabajado=(a,f,sm)=>sm?(libreAuto(a,f)&&!libreResuelto(a,f)):(libreFalta(a,f)&&tieneMarca(a.id,f));
 /* Una sola persona libre por semana: deja un solo día libre (n) y el resto trabajado. */
 const fijarLibre=(a,n)=>{semanaIso(n).forEach(x=>{const e=(DATOS.est[x]??={}),v=e[a.id];
@@ -131,7 +131,7 @@ function reconstruir(){
   if(!DATOS.mig3){AX.forEach(a=>{if(/^BACKUP/i.test(a.punto||"")){a.punto="";a.punto0="";a.bk=true}});DATOS.mig3=1}
   if(!DATOS.mig4){listaOficial(AX,n);DATOS.mig4=1}
   if(!DATOS.mig5){ajustesPlanilla(AX);DATOS.mig5=1}
-  if(!DATOS.mig6){limpiarRestos(AX);DATOS.mig6=1}
+  limpiarRestos(AX);
   if(!DATOS.mig7){libresMiercoles(AX);DATOS.mig7=1}
   const pos=a=>a.orden??a.id;
   const r0={};AX.forEach(a=>{const k=a.punto||"#"+a.id;if(r0[k]==null||pos(a)<r0[k])r0[k]=pos(a)});
@@ -503,7 +503,6 @@ function notasDatos(){
   {const ob=[];AS.forEach(a=>Object.keys(a.marcas).forEach(d=>alertasCelda(a,Number(d)).forEach(x=>ob.push(`${nomX(a)} · ${fd(Number(d))} · ${x.t}`))));if(ob.length)b("OBSERVACIONES DE LAS MARCAS",ob)}
   return o;
 }
-const pendientes=()=>{const n=choquesLibre().length;return n?`. Quedan ${n} libres por asignar`:""};
 /* Pestaña aparte del Excel para backups: punto, entrada y salida día por día. */
 const hojaBK=fechas=>AS.filter(a=>a.bk).map(a=>({nombre:a.nombre,dias:fechas.map(f=>{const m=(DATOS.marcas[f]&&DATOS.marcas[f][a.id])||{},c=estatusDe(a,f);return{fecha:`${Number(f.slice(8))}/${Number(f.slice(5,7))}`,dia:SEMLARGO[isoDow(f)],punto:puntoDe(a,f)||"",e:m.e?ampm(m.e):"",s:m.s?ampm(m.s):"",codigo:c&&c!==1?c:null,estatus:c&&c!==1?ESTATUS[c]:""}})}));
 async function bajarSemana(){
@@ -519,7 +518,7 @@ async function bajarSemana(){
     if(!r.ok)throw new Error();
     const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");
     a.href=url;a.download=`Asistencia ${cuerpo.titulo}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
-    toast("Excel de la semana descargado"+pendientes());
+    toast("Excel de la semana descargado");
   }catch(e){toast("No se pudo crear el Excel. Intenta otra vez.")}
 }
 async function bajarExcel(){
@@ -532,25 +531,51 @@ async function bajarExcel(){
     if(!r.ok)throw new Error();
     const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");
     a.href=url;a.download=`Asistencia ${cuerpo.titulo}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
-    toast("Excel descargado"+pendientes());
+    toast("Excel descargado");
   }catch(e){toast("No se pudo crear el Excel. Intenta otra vez.")}
 }
 
 /* ---------- Guardado compartido (Netlify Blobs) ---------- */
 let ultimoGuardado="", vServer=0, guardando=false;
+/* Junta lo cambiado aquí (mio) con lo que otro dispositivo guardó (suyo), comparando contra lo último guardado (base). */
+const igual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function fundir(base,mio,suyo){
+  if(igual(mio,base))return suyo;if(igual(suyo,base)||suyo===undefined)return mio;
+  const obj=x=>x!==null&&typeof x==="object";
+  if(!obj(mio)||!obj(suyo))return mio;
+  if(Array.isArray(mio)&&!(mio[0]&&"punto" in mio[0]))return mio;
+  const r=Array.isArray(mio)?[]:{};
+  new Set([...Object.keys(mio),...Object.keys(suyo)]).forEach(k=>{const v=fundir(obj(base)?base[k]:undefined,mio[k],suyo[k]);if(v!==undefined)r[k]=v});
+  return r;
+}
+const leerServidor=async()=>Object.assign({asesoras:[],marcas:{},est:{},notas:{}},await (await fetch("/api/estado",{cache:"no-store"})).json()||{});
+let cargado=false;
 async function cargar(){
-  const r=await fetch("/api/estado",{cache:"no-store"}), d=await r.json();
-  DATOS=Object.assign({asesoras:[],marcas:{},est:{},notas:{}},d||{});
+  const d=await leerServidor();
+  if(cargado&&JSON.stringify(DATOS)!==ultimoGuardado)return; // hay cambios sin guardar: no pisarlos
+  DATOS=d;cargado=true;
   vServer=DATOS.v||0;ultimoGuardado=JSON.stringify(DATOS);reconstruir();
 }
+let otraVez=false;
 async function guardarSiCambio(){
-  const s=JSON.stringify(DATOS);if(s===ultimoGuardado||guardando)return;
+  if(guardando){otraVez=true;return}
+  if(JSON.stringify(DATOS)===ultimoGuardado)return;
   guardando=true;
   try{
-    const r=await fetch("/api/estado",{method:"PUT",headers:{"content-type":"application/json"},body:s});
-    const j=await r.json();vServer=j.v;DATOS.v=j.v;ultimoGuardado=JSON.stringify(DATOS);
+    const {v}=await (await fetch("/api/estado?soloV=1",{cache:"no-store"})).json();
+    if(v>vServer&&ultimoGuardado){const suyo=await leerServidor();DATOS=fundir(JSON.parse(ultimoGuardado),DATOS,suyo);reconstruir();pintar()}
+    const s=JSON.stringify(DATOS);
+    const j=await (await fetch("/api/estado",{method:"PUT",headers:{"content-type":"application/json"},body:s})).json();
+    vServer=j.v;DATOS.v=j.v;ultimoGuardado=JSON.stringify({...JSON.parse(s),v:j.v});
   }catch(e){toast("Sin conexión: se guardará cuando vuelva")}
   guardando=false;
+  if(otraVez){otraVez=false;guardarSiCambio()}
+}
+/* Al entrar a una pestaña o volver a la app: guarda lo pendiente y trae lo último. */
+async function refrescar(){
+  await guardarSiCambio();
+  if(guardando||HOJA||vista==="leyendo"||vista==="revisar"||JSON.stringify(DATOS)!==ultimoGuardado)return;
+  try{const {v}=await (await fetch("/api/estado?soloV=1",{cache:"no-store"})).json();if(v>vServer)await cargar();reconstruir();pintar()}catch(e){}
 }
 async function sondear(){
   const ae=document.activeElement;
@@ -576,7 +601,7 @@ function moverSel(dl){const x=new Date(Date.UTC(ANIO,MES,SEL+dl));irAFecha(x.get
 
 document.addEventListener("click",e=>{
   const go=e.target.closest("[data-go]");
-  if(go){ir(go.dataset.go);return}
+  if(go){ir(go.dataset.go);refrescar();return}
   if(e.target.id==="vel"){HOJA=null;pintarHoja();return}
   const db=e.target.closest("[data-datebtn]");if(db){const i=db.parentElement.querySelector("[data-jump]");try{i.showPicker()}catch(_){i.focus();i.click()}return}
   if(e.target.closest("[data-zoomf]")){COLA[pos].z=!COLA[pos].z;pintar();return}
@@ -669,6 +694,7 @@ $("entrar").addEventListener("click",entrar);
 (async()=>{
   try{await cargar()}catch(e){reconstruir()}
   SEL=HOY>0&&HOY<99?HOY:1;vista="fot";pintar();
-  setInterval(guardarSiCambio,2500);setInterval(sondear,8000);
+  setInterval(guardarSiCambio,2500);setInterval(sondear,5000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)refrescar()});
 })();
 }
