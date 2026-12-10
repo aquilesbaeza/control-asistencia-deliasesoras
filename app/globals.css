@@ -305,3 +305,9 @@ button.chip{border:0;cursor:pointer;font-weight:800}
 .wk.vis th.nv b{font-size:11px}.wk.vis th.nv small{font-size:9.5px}
 .wk.vis td{padding:0;overflow:hidden}
 .wk.vis td u.ptc{font-size:7.5px;white-space:normal;overflow-wrap:anywhere;margin:0}
+/* Semana de una backup en Horarios y puntos */
+.bkd{border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.bkd.hoy{border-color:var(--gris)}
+.bkp{display:flex;align-items:center;gap:8px}.bkp b{width:52px;flex:none;font-size:13px}
+.bkp select{flex:1;min-width:0;font-size:13.5px;font-weight:700;padding:7px;border:2px solid var(--line);border-radius:10px;background:#fff}
+.bkh{display:flex;gap:8px}.bkh .h3{display:flex;align-items:center;gap:2px;width:100%}.bkh .h3 select{flex:1;min-width:0;font-size:13px;padding:6px 0;border:2px solid var(--line);border-radius:8px;background:#fff;text-align:center}

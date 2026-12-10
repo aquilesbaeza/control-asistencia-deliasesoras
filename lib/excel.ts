@@ -1,8 +1,9 @@
 import ExcelJS from "exceljs";
 
-export interface Backup {
+interface FilaMes {
+  punto: string;
   nombre: string;
-  dias: { fecha: string; dia: string; punto: string; e: string; s: string; codigo: number | null; estatus: string; tardia?: boolean; obs?: string }[];
+  codigos: (number | null)[]; // un código 1–5 por día
 }
 
 export interface Visita {
@@ -13,41 +14,19 @@ export interface Visita {
 }
 
 export interface EntradaExcel {
-  bk?: Backup[];
+  /** Las backup: igual que las demás, más el punto, la entrada y la salida de cada día. */
+  bk?: (FilaMes & { puntos: string[]; e: string[]; s: string[] })[];
   visitas?: Visita[];
   titulo: string; // "Diciembre 2026"
   diasMes: number;
   /** Letra del día de la semana de cada día del mes (L K M J V S D). */
   letras: string[];
-  filas: { punto: string; nombre: string; codigos: (number | null)[] }[]; // un código 1–5 por día
+  filas: FilaMes[];
   notas: { titulo: string; lineas: string[] }[];
 }
 
 // Mismos colores que la app: 1 Asistencia, 2 Ausencia, 3 Incapacidad, 4 Libre, 5 Vacaciones.
 const COLOR = ["", "CFE8C4", "F6B9A2", "FFE24A", "C9CACC", "7FD3F0"];
-
-/** Pestaña "Backups": una fila por persona y día con el punto asignado, la entrada y la salida. */
-function hojaBackups(wb: ExcelJS.Workbook, bk: Backup[] | undefined) {
-  if (!bk || !bk.length) return;
-  const ws = wb.addWorksheet("Backups", { views: [{ state: "frozen", ySplit: 1 }] });
-  [38, 8, 12, 28, 12, 12, 14, 70].forEach((w, i) => (ws.getColumn(i + 1).width = w));
-  const cab = ws.addRow(["NOMBRE", "FECHA", "DÍA", "PUNTO", "ENTRADA", "SALIDA", "ESTATUS", "OBSERVACIONES"]);
-  cab.eachCell((c) => {
-    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF92D050" } };
-    c.font = { bold: true };
-  });
-  for (const p of bk) {
-    for (const d of p.dias) {
-      const f = ws.addRow([p.nombre, d.fecha, d.dia, d.punto, d.e, d.s, d.estatus, d.obs || ""]);
-      if (d.tardia) f.getCell(5).font = { bold: true, color: { argb: "FFB3171F" } };
-      if (d.codigo) f.getCell(7).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF" + COLOR[d.codigo] } };
-    }
-    const total = ["Asistencia", "Ausencia", "Incapacidad", "Libre", "Vacaciones"].map((n, i) => `${n}: ${p.dias.filter((d) => d.codigo === i + 1).length}`);
-    const t = ws.addRow(["TOTALES  " + total.join("  ·  ")]);
-    t.font = { bold: true };
-    ws.addRow([]);
-  }
-}
 
 /** Pestaña "Visitas": los puntos que Nuria visitó, un 1 en verde en cada día. */
 function hojaVisitas(wb: ExcelJS.Workbook, e: EntradaExcel) {
@@ -86,14 +65,15 @@ function hojaVisitas(wb: ExcelJS.Workbook, e: EntradaExcel) {
   });
 }
 
-export async function crearExcel(e: EntradaExcel): Promise<Buffer> {
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet(e.titulo.slice(0, 31), { views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
+/** Tabla del mes con números 1–5, colores y totales. Con "backup" cada persona lleva debajo el punto, la entrada y la salida de cada día. */
+function hojaMes(wb: ExcelJS.Workbook, nombre: string, e: EntradaExcel, filas: (FilaMes & { puntos?: string[]; e?: string[]; s?: string[] })[], backup: boolean) {
+  const ws = wb.addWorksheet(nombre, { views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
   const c0 = 3; // los días empiezan en la columna C
   const cT = c0 + e.diasMes; // totales después del último día
+  const alto = backup ? 4 : 1;
   ws.getColumn(1).width = 22;
   ws.getColumn(2).width = 38;
-  for (let d = 0; d < e.diasMes; d++) ws.getColumn(c0 + d).width = 4;
+  for (let d = 0; d < e.diasMes; d++) ws.getColumn(c0 + d).width = backup ? 13 : 4;
   for (let k = 0; k < 5; k++) ws.getColumn(cT + k).width = 5;
 
   const cab = (r: number, fondo: string, color = "1D2326") => {
@@ -114,8 +94,9 @@ export async function crearExcel(e: EntradaExcel): Promise<Buffer> {
   cab(1, "92D050");
   cab(2, "548235", "FFFFFF");
 
-  e.filas.forEach((f, i) => {
-    const r = 3 + i;
+  const rangos: string[] = [];
+  filas.forEach((f, i) => {
+    const r = 3 + i * alto;
     ws.getCell(r, 1).value = f.punto;
     ws.getCell(r, 2).value = f.nombre;
     f.codigos.forEach((v, d) => {
@@ -124,18 +105,33 @@ export async function crearExcel(e: EntradaExcel): Promise<Buffer> {
       c.alignment = { horizontal: "center" };
     });
     const a = ws.getCell(r, c0).address, z = ws.getCell(r, c0 + e.diasMes - 1).address;
+    rangos.push(`${a}:${z}`);
     for (let k = 1; k <= 5; k++) {
       const c = ws.getCell(r, cT + k - 1);
       c.value = { formula: `COUNTIF(${a}:${z},${k})`, result: f.codigos.filter((x) => x === k).length };
       c.alignment = { horizontal: "center" };
       c.font = { bold: true };
     }
+    if (!backup) return;
+    ws.getCell(r, 2).font = { bold: true };
+    ([["Punto", f.puntos], ["Entrada", f.e], ["Salida", f.s]] as const).forEach(([titulo, valores], j) => {
+      const fila = r + 1 + j;
+      ws.getCell(fila, 2).value = titulo;
+      ws.getCell(fila, 2).alignment = { horizontal: "right" };
+      (valores || []).forEach((v, d) => {
+        const c = ws.getCell(fila, c0 + d);
+        if (v) c.value = v;
+        c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        c.font = { size: j === 0 ? 9 : 10, bold: j === 0 };
+      });
+    });
+    ws.getRow(r + 3).eachCell({ includeEmpty: true }, (c) => (c.border = { bottom: { style: "medium", color: { argb: "FF548235" } } }));
   });
-  const ultima = 2 + Math.max(1, e.filas.length);
+  const ultima = 2 + Math.max(1, filas.length * alto);
   // El color sale solo del número: si Nuria cambia 1 por 2, la celda cambia de color y el número se esconde.
-  const rango = `${ws.getCell(3, c0).address}:${ws.getCell(ultima, c0 + e.diasMes - 1).address}`;
+  const ref = backup && rangos.length ? rangos.join(" ") : `${ws.getCell(3, c0).address}:${ws.getCell(ultima, c0 + e.diasMes - 1).address}`;
   ws.addConditionalFormatting({
-    ref: rango,
+    ref,
     rules: [1, 2, 3, 4, 5].map((k) => ({
       type: "cellIs" as const,
       operator: "equal" as const,
@@ -148,6 +144,12 @@ export async function crearExcel(e: EntradaExcel): Promise<Buffer> {
     const t = ws.getCell(1, cT + k - 1);
     t.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF" + COLOR[k] } };
   }
+  return { ws, ultima };
+}
+
+export async function crearExcel(e: EntradaExcel): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const { ws, ultima } = hojaMes(wb, e.titulo.slice(0, 31), e, e.filas, false);
 
   // Notas debajo de la tabla.
   let r = ultima + 2;
@@ -158,26 +160,36 @@ export async function crearExcel(e: EntradaExcel): Promise<Buffer> {
     for (const l of n.lineas) ws.getCell(r++, 1).value = l;
     r++;
   }
+  if (e.bk && e.bk.length) hojaMes(wb, "Backups", e, e.bk, true);
   hojaVisitas(wb, e);
-  hojaBackups(wb, e.bk);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
+interface FilaSemana {
+  punto: string;
+  nombre: string;
+  celdas: { e: string; s: string; codigo: number | null; tardia: boolean; avisos?: string[] }[]; // e y s ya en formato "8:44 AM"
+}
+
 export interface EntradaSemana {
-  bk?: Backup[];
+  bk?: (FilaSemana & { puntos: string[] })[];
   titulo: string; // "Marcas 7–13 dic 2026"
   dias: string[]; // "L 7", "K 8", ...
-  filas: {
-    punto: string;
-    nombre: string;
-    celdas: { e: string; s: string; codigo: number | null; tardia: boolean; avisos?: string[] }[]; // e y s ya en formato "8:44 AM"
-  }[];
+  filas: FilaSemana[];
 }
 
 /** Marcas de una semana: una pareja de columnas Entrada / Salida por día, con los mismos colores del Excel. */
 export async function crearExcelSemana(e: EntradaSemana): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet(e.titulo.slice(0, 31), { views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
+  hojaSemana(wb, e.titulo.slice(0, 31), e, e.filas, false);
+  if (e.bk && e.bk.length) hojaSemana(wb, "Backups", e, e.bk, true);
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+/** Tabla de la semana. Con "backup" cada persona lleva debajo el punto de cada día. */
+function hojaSemana(wb: ExcelJS.Workbook, nombre: string, e: EntradaSemana, filas: (FilaSemana & { puntos?: string[] })[], backup: boolean) {
+  const ws = wb.addWorksheet(nombre, { views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
+  const alto = backup ? 2 : 1;
   ws.getColumn(1).width = 22;
   ws.getColumn(2).width = 38;
   e.dias.forEach((_, i) => {
@@ -206,8 +218,8 @@ export async function crearExcelSemana(e: EntradaSemana): Promise<Buffer> {
     fondo(ws.getCell(2, 4 + i * 2), "548235", "FFFFFF");
   });
   const NOMBRE = ["", "Asistencia", "Ausencia", "Incapacidad", "Libre", "Vacaciones"];
-  e.filas.forEach((f, r) => {
-    const fila = 3 + r;
+  filas.forEach((f, r) => {
+    const fila = 3 + r * alto;
     ws.getCell(fila, 1).value = f.punto;
     ws.getCell(fila, 2).value = f.nombre;
     f.celdas.forEach((c, i) => {
@@ -225,16 +237,25 @@ export async function crearExcelSemana(e: EntradaSemana): Promise<Buffer> {
         fondo(a, COLOR[c.codigo]);
       }
     });
+    if (!backup) return;
+    ws.getCell(fila + 1, 2).value = "Punto";
+    ws.getCell(fila + 1, 2).alignment = { horizontal: "right" };
+    (f.puntos || []).forEach((p, i) => {
+      ws.mergeCells(fila + 1, 3 + i * 2, fila + 1, 4 + i * 2);
+      const c = ws.getCell(fila + 1, 3 + i * 2);
+      c.value = p;
+      c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      c.font = { size: 9, bold: true };
+    });
+    ws.getRow(fila + 1).eachCell({ includeEmpty: true }, (c) => (c.border = { bottom: { style: "medium", color: { argb: "FF548235" } } }));
   });
   // Observaciones: los avisos de las celdas, escritos debajo de la tabla.
   const obs: string[] = [];
-  e.filas.forEach((f) => f.celdas.forEach((c, i) => (c.avisos || []).forEach((t) => obs.push(`${f.nombre} · ${e.dias[i]} · ${t}`))));
+  filas.forEach((f) => f.celdas.forEach((c, i) => (c.avisos || []).forEach((t) => obs.push(`${f.nombre} · ${e.dias[i]} · ${t}`))));
   if (obs.length) {
-    let r = 4 + e.filas.length;
+    let r = 4 + filas.length * alto;
     ws.getCell(r, 1).value = "OBSERVACIONES";
     ws.getCell(r, 1).font = { bold: true, color: { argb: "FF1F6FB5" } };
     obs.forEach((t) => (ws.getCell(++r, 1).value = t));
   }
-  hojaBackups(wb, e.bk);
-  return Buffer.from(await wb.xlsx.writeBuffer());
 }
