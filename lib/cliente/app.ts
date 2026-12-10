@@ -442,7 +442,7 @@ let HOJA=null;
 function leerHoja(){
   if(!HOJA||HOJA.id==null)return;
   const ce=$("ce"),cs=$("cs");if(ce)HOJA.e=valHora(ce)||"";if(cs)HOJA.s=valHora(cs)||"";
-  const g=i=>$(i)?$(i).value:"";if(g("r1"))HOJA.f1=g("r1");if(g("r2"))HOJA.f2=g("r2");if(g("rl"))HOJA.fl=g("rl");
+  const g=i=>$(i)?$(i).value:"";if(g("r1"))HOJA.f1=g("r1");if(g("r2"))HOJA.f2=g("r2");if(g("rl"))HOJA.fl=g("rl");if($("pdia"))HOJA.pt=$("pdia").value;
 }
 function formHoja(){
   const btn=a=>`<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn" data-act="${a}">Guardar</button></div>`;
@@ -480,7 +480,7 @@ function pintarHoja(){
     else det=`<div class="campo"><label for="rl">${pend?"Asigna el libre (misma semana)":"Día libre (misma semana)"}</label><select id="rl">${pend&&cho?`<option value="">Elige el día…</option>`:""}${op.map(x=>`<option value="${x}" ${(HOJA.fl||(pend&&cho?"":HOJA.f))===x?"selected":""}>${SEMLARGO[isoDow(x)]} ${Number(x.slice(8))}${x===HOJA.f?(cho?" (este día, reemplaza la marca)":" (este día)"):""}</option>`).join("")}</select></div>`}
   const avs=alertasCelda(a,HOJA.d).map(x=>`<div class="avs">${esc(x.t)}</div>`).join("");
   h.innerHTML=`<div class="asa"></div><button class="btn xcl" data-act="cerrarhoja" aria-label="Cerrar" title="Cerrar">✕</button><h2 class="h2">${nomH(a)}</h2><p class="mut">${esc(puntoDe(a,HOJA.f)||"")} · ${fT}</p>
-    ${avs}${horas}${det}
+    ${avs}${a.bk?`<div class="campo"><label for="pdia">Punto este día</label><select id="pdia"><option value="">(Sin punto)</option>${PUNTOS.map(x=>`<option ${(HOJA.pt??(puntoDe(a,HOJA.f)||""))===x?"selected":""}>${esc(x)}</option>`).join("")}</select></div>`:""}${horas}${det}
     <div class="opc opc2">${[1,2,3,4,5].map(k=>`<button class="s${k}" data-st="${k}" aria-pressed="${c===k}"><span class="dot">${k}</span>${ESTATUS[k]}</button>`).join("")}
     <button data-st="0" aria-pressed="${c==null}" style="background:#EEF4F6"><span class="dot">A</span>Automático</button></div>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-act="borrarcel" aria-label="Borrar lo de este día" title="Borrar lo de este día" style="margin-right:auto">${TRASH}</button><button class="btn" data-act="guardarcel">Guardar</button></div>`;
@@ -504,12 +504,14 @@ function notasDatos(){
   return o;
 }
 const pendientes=()=>{const n=choquesLibre().length;return n?`. Quedan ${n} libres por asignar`:""};
+/* Pestaña aparte del Excel para backups: punto, entrada y salida día por día. */
+const hojaBK=fechas=>AS.filter(a=>a.bk).map(a=>({nombre:a.nombre,dias:fechas.map(f=>{const m=(DATOS.marcas[f]&&DATOS.marcas[f][a.id])||{},c=estatusDe(a,f);return{fecha:`${Number(f.slice(8))}/${Number(f.slice(5,7))}`,dia:SEMLARGO[isoDow(f)],punto:puntoDe(a,f)||"",e:m.e?ampm(m.e):"",s:m.s?ampm(m.s):"",codigo:c&&c!==1?c:null,estatus:c&&c!==1?ESTATUS[c]:""}})}));
 async function bajarSemana(){
   await guardarSiCambio();
   const l0=lunesDe(SEL),dias=[0,1,2,3,4,5,6].map(i=>l0+i),L=["L","K","M","J","V","S","D"];
   const fh=h=>h?ampm(h).replace(" a. m."," AM").replace(" p. m."," PM"):"";
   const nm=d=>new Date(Date.UTC(ANIO,MES,d)).getUTCDate();
-  const cuerpo={tipo:"semana",titulo:`Marcas ${nm(dias[0])}–${nm(dias[6])} ${MESES[new Date(Date.UTC(ANIO,MES,dias[6])).getUTCMonth()].slice(0,3).toLowerCase()} ${ANIO}`,
+  const cuerpo={tipo:"semana",bk:hojaBK(semanaIso(iso(ANIO,MES,SEL))),titulo:`Marcas ${nm(dias[0])}–${nm(dias[6])} ${MESES[new Date(Date.UTC(ANIO,MES,dias[6])).getUTCMonth()].slice(0,3).toLowerCase()} ${ANIO}`,
     dias:dias.map((d,i)=>`${L[i]} ${nm(d)}`),
     filas:AS.map(a=>({punto:ptoLista(puntosEn(a,iso(ANIO,MES,dias[0]),iso(ANIO,MES,dias[6]))," → "),nombre:nomX(a),celdas:dias.map(d=>{const m=d>=1&&d<=DIAS_MES?a.marcas[d]:null;return{e:m&&m.e?fh(m.e):"",s:m&&m.s?fh(m.s):"",codigo:d>=1&&d<=DIAS_MES?(a.estatus[d]??null):null,tardia:!!(m&&m.e&&tarde(a,m.e,iso(ANIO,MES,d))),avisos:d>=1&&d<=DIAS_MES?[...(m&&puntosEn(a,iso(ANIO,MES,dias[0]),iso(ANIO,MES,dias[6])).length>1?[`Punto ese día: ${puntoDe(a,iso(ANIO,MES,d))||"sin punto"}`]:[]),...alertasCelda(a,d).map(x=>x.t)]:[]}})}))};
   try{
@@ -523,7 +525,7 @@ async function bajarSemana(){
 async function bajarExcel(){
   await guardarSiCambio();
   const L=["D","L","K","M","J","V","S"], dias=[...Array(DIAS_MES)];
-  const cuerpo={titulo:`${MESES[MES]} ${ANIO}`,diasMes:DIAS_MES,letras:dias.map((_,i)=>L[dow(i+1)]),
+  const cuerpo={bk:hojaBK([...Array(DIAS_MES)].map((_,i)=>iso(ANIO,MES,i+1))),titulo:`${MESES[MES]} ${ANIO}`,diasMes:DIAS_MES,letras:dias.map((_,i)=>L[dow(i+1)]),
     filas:AS.map(a=>({punto:ptoLista(puntosEn(a,iso(ANIO,MES,1),iso(ANIO,MES,DIAS_MES))," / "),nombre:nomX(a),codigos:dias.map((_,i)=>a.estatus[i+1]??null)})),notas:notasDatos()};
   try{
     const r=await fetch("/api/excel",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(cuerpo)});
@@ -606,7 +608,8 @@ document.addEventListener("click",e=>{
     case"confirmar":{const f=COLA[pos],id=form.asesora!==undefined?form.asesora:Number(f.l.asesoraId),h=form.hora!==undefined?form.hora:f.l.hora,fecha=form.fecha||FECHA_CAP;
       setMarca(id,fecha,mins(h)<720?"e":"s",h);reconstruir();toast(libreTrabajado(AX[id],fecha)?"Guardada. Marcó en su día libre: Nuria debe definir el libre":"Marca guardada");avanzar("ok");if(libreTrabajado(AX[id],fecha)&&fecha.slice(0,7)===claveMes())abrirCelda(id,Number(fecha.slice(8)));break}
     case"cerrarhoja":HOJA=null;pintarHoja();break;
-    case"guardarcel":{leerHoja();const{id,f,c}=HOJA,a=AX[id];
+    case"guardarcel":{leerHoja();const{id,f,c,pt}=HOJA,a=AX[id];
+      if(a.bk&&pt!=null&&pt!==(puntoDe(a,f)||""))asignarPunto(a,pt,f,f);
       if(c==null||c===1){setMarca(id,f,"e",HOJA.e||"");setMarca(id,f,"s",HOJA.s||"");setEst(id,f,c)}
       else if(c===2){quitarMarca(id,f);setEst(id,f,2)}
       else if(c===3||c===5){const f1=HOJA.f1||f,f2=HOJA.f2||f1;if(f2<f1){toast("La fecha final es antes que la inicial");break}rangoIso(f1,f2).forEach(x=>{quitarMarca(id,x);setEst(id,x,c)})}

@@ -1,6 +1,12 @@
 import ExcelJS from "exceljs";
 
+export interface Backup {
+  nombre: string;
+  dias: { fecha: string; dia: string; punto: string; e: string; s: string; codigo: number | null; estatus: string }[];
+}
+
 export interface EntradaExcel {
+  bk?: Backup[];
   titulo: string; // "Diciembre 2026"
   diasMes: number;
   /** Letra del día de la semana de cada día del mes (L K M J V S D). */
@@ -11,6 +17,25 @@ export interface EntradaExcel {
 
 // Mismos colores que la app: 1 Asistencia, 2 Ausencia, 3 Incapacidad, 4 Libre, 5 Vacaciones.
 const COLOR = ["", "CFE8C4", "F6B9A2", "FFE24A", "C9CACC", "7FD3F0"];
+
+/** Pestaña "Backups": una fila por persona y día con el punto asignado, la entrada y la salida. */
+function hojaBackups(wb: ExcelJS.Workbook, bk: Backup[] | undefined) {
+  if (!bk || !bk.length) return;
+  const ws = wb.addWorksheet("Backups", { views: [{ state: "frozen", ySplit: 1 }] });
+  [38, 8, 12, 28, 12, 12, 14].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+  const cab = ws.addRow(["NOMBRE", "FECHA", "DÍA", "PUNTO", "ENTRADA", "SALIDA", "ESTATUS"]);
+  cab.eachCell((c) => {
+    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF92D050" } };
+    c.font = { bold: true };
+  });
+  for (const p of bk) {
+    for (const d of p.dias) {
+      const f = ws.addRow([p.nombre + " BK", d.fecha, d.dia, d.punto, d.e, d.s, d.estatus]);
+      if (d.codigo) f.getCell(7).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF" + COLOR[d.codigo] } };
+    }
+    ws.addRow([]);
+  }
+}
 
 export async function crearExcel(e: EntradaExcel): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
@@ -84,10 +109,12 @@ export async function crearExcel(e: EntradaExcel): Promise<Buffer> {
     for (const l of n.lineas) ws.getCell(r++, 1).value = l;
     r++;
   }
+  hojaBackups(wb, e.bk);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
 export interface EntradaSemana {
+  bk?: Backup[];
   titulo: string; // "Marcas 7–13 dic 2026"
   dias: string[]; // "L 7", "K 8", ...
   filas: {
@@ -158,5 +185,6 @@ export async function crearExcelSemana(e: EntradaSemana): Promise<Buffer> {
     ws.getCell(r, 1).font = { bold: true, color: { argb: "FF1F6FB5" } };
     obs.forEach((t) => (ws.getCell(++r, 1).value = t));
   }
+  hojaBackups(wb, e.bk);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
