@@ -290,3 +290,18 @@ button.chip{border:0;cursor:pointer;font-weight:800}
 .wk th.nm .alb{display:inline-block;text-decoration:none;font-size:10px;font-weight:800;color:#8A5300;background:#FFF1D6;border:1px solid #E8C77A;border-radius:6px;margin-top:3px;padding:1px 6px;cursor:pointer}
 .wk td u.ptc{display:block;text-decoration:none;font-size:9px;font-weight:700;color:#57585A;line-height:1.15;margin:1px 2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .busq{width:100%;border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px 12px;font:600 15px var(--f);color:var(--ink);margin:6px 0;flex:none}
+
+/* Pestaña Visitas */
+.nav{grid-template-columns:repeat(4,1fr)}
+.wk th.nv{position:sticky;left:0;z-index:2;background:#fff;text-align:left;min-width:132px;max-width:132px;padding:4px 8px;box-shadow:2px 0 0 #D7DEE1;border-right:1px solid #D7DEE1;border-bottom:1px solid #D7DEE1}
+.wk th.nv b{display:block;font-size:12px;line-height:1.2}.wk th.nv small{display:block;font-size:10.5px;font-weight:600;color:var(--ink3);line-height:1.2}
+.wk.vis td{height:44px;text-align:center;cursor:pointer;user-select:none}
+.wk.vis td.visto{background:#92D050}
+.wk.vis td.visto b{font-size:16px}
+/* La semana completa cabe en el celular, sin deslizar */
+.wk.vis table{min-width:0;table-layout:fixed}
+.wk.vis thead th.nm{width:118px;min-width:0;max-width:none}
+.wk.vis th.nv{min-width:0;max-width:none}
+.wk.vis th.nv b{font-size:11px}.wk.vis th.nv small{font-size:9.5px}
+.wk.vis td{padding:0;overflow:hidden}
+.wk.vis td u.ptc{font-size:7.5px;white-space:normal;overflow-wrap:anywhere;margin:0}

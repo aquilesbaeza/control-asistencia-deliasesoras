@@ -2,11 +2,19 @@ import ExcelJS from "exceljs";
 
 export interface Backup {
   nombre: string;
-  dias: { fecha: string; dia: string; punto: string; e: string; s: string; codigo: number | null; estatus: string }[];
+  dias: { fecha: string; dia: string; punto: string; e: string; s: string; codigo: number | null; estatus: string; tardia?: boolean; obs?: string }[];
+}
+
+export interface Visita {
+  punto: string;
+  nombre: string;
+  /** Un valor por día del mes: null = no visitada; texto = visitada (en las backup, el punto de ese día). */
+  dias: (string | null)[];
 }
 
 export interface EntradaExcel {
   bk?: Backup[];
+  visitas?: Visita[];
   titulo: string; // "Diciembre 2026"
   diasMes: number;
   /** Letra del día de la semana de cada día del mes (L K M J V S D). */
@@ -22,19 +30,60 @@ const COLOR = ["", "CFE8C4", "F6B9A2", "FFE24A", "C9CACC", "7FD3F0"];
 function hojaBackups(wb: ExcelJS.Workbook, bk: Backup[] | undefined) {
   if (!bk || !bk.length) return;
   const ws = wb.addWorksheet("Backups", { views: [{ state: "frozen", ySplit: 1 }] });
-  [38, 8, 12, 28, 12, 12, 14].forEach((w, i) => (ws.getColumn(i + 1).width = w));
-  const cab = ws.addRow(["NOMBRE", "FECHA", "DÍA", "PUNTO", "ENTRADA", "SALIDA", "ESTATUS"]);
+  [38, 8, 12, 28, 12, 12, 14, 70].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+  const cab = ws.addRow(["NOMBRE", "FECHA", "DÍA", "PUNTO", "ENTRADA", "SALIDA", "ESTATUS", "OBSERVACIONES"]);
   cab.eachCell((c) => {
     c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF92D050" } };
     c.font = { bold: true };
   });
   for (const p of bk) {
     for (const d of p.dias) {
-      const f = ws.addRow([p.nombre + " BK", d.fecha, d.dia, d.punto, d.e, d.s, d.estatus]);
+      const f = ws.addRow([p.nombre, d.fecha, d.dia, d.punto, d.e, d.s, d.estatus, d.obs || ""]);
+      if (d.tardia) f.getCell(5).font = { bold: true, color: { argb: "FFB3171F" } };
       if (d.codigo) f.getCell(7).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF" + COLOR[d.codigo] } };
     }
+    const total = ["Asistencia", "Ausencia", "Incapacidad", "Libre", "Vacaciones"].map((n, i) => `${n}: ${p.dias.filter((d) => d.codigo === i + 1).length}`);
+    const t = ws.addRow(["TOTALES  " + total.join("  ·  ")]);
+    t.font = { bold: true };
     ws.addRow([]);
   }
+}
+
+/** Pestaña "Visitas": los puntos que Nuria visitó, un 1 en verde en cada día. */
+function hojaVisitas(wb: ExcelJS.Workbook, e: EntradaExcel) {
+  if (!e.visitas || !e.visitas.length) return;
+  const ws = wb.addWorksheet("Visitas", { views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
+  const cT = 3 + e.diasMes;
+  ws.getColumn(1).width = 28;
+  ws.getColumn(2).width = 38;
+  for (let d = 0; d < e.diasMes; d++) ws.getColumn(3 + d).width = 4;
+  ws.getColumn(cT).width = 9;
+  ws.addRow(["PUNTO", "NOMBRE", ...e.letras.map((_, i) => i + 1), "TOTAL"]);
+  ws.addRow(["", "VISITAS " + e.titulo.toUpperCase(), ...e.letras, ""]);
+  [1, 2].forEach((r) =>
+    ws.getRow(r).eachCell({ includeEmpty: true }, (c) => {
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: r === 1 ? "FF92D050" : "FF548235" } };
+      c.font = { bold: true, color: { argb: r === 1 ? "FF1D2326" : "FFFFFFFF" } };
+      c.alignment = { horizontal: "center" };
+    }),
+  );
+  e.visitas.forEach((v, i) => {
+    const r = 3 + i;
+    ws.getCell(r, 1).value = v.punto;
+    ws.getCell(r, 2).value = v.nombre;
+    v.dias.forEach((p, d) => {
+      if (p === null) return;
+      const c = ws.getCell(r, 3 + d);
+      c.value = 1;
+      c.alignment = { horizontal: "center" };
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF92D050" } };
+      if (p) c.note = "Punto: " + p;
+    });
+    const t = ws.getCell(r, cT);
+    t.value = { formula: `SUM(${ws.getCell(r, 3).address}:${ws.getCell(r, cT - 1).address})`, result: v.dias.filter((p) => p !== null).length };
+    t.font = { bold: true };
+    t.alignment = { horizontal: "center" };
+  });
 }
 
 export async function crearExcel(e: EntradaExcel): Promise<Buffer> {
@@ -109,6 +158,7 @@ export async function crearExcel(e: EntradaExcel): Promise<Buffer> {
     for (const l of n.lineas) ws.getCell(r++, 1).value = l;
     r++;
   }
+  hojaVisitas(wb, e);
   hojaBackups(wb, e.bk);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

@@ -18,7 +18,7 @@ const dow=d=>new Date(Date.UTC(ANIO,MES,d)).getUTCDay();
 const ampm=h=>{if(!h)return"—";const[H,M]=h.split(":").map(Number);return`${H%12||12}:${String(M).padStart(2,"0")} ${H>=12?"p. m.":"a. m."}`};
 
 /* DATOS es lo único que se guarda: lista de asesoras, marcas por fecha, estatus puestos a mano y notas del mes. */
-let DATOS={asesoras:[],marcas:{},est:{},notas:{}};
+let DATOS={asesoras:[],marcas:{},est:{},notas:{},visitas:{}};
 let AS=[], AX=[], BAJAS=[], INGRESOS=[], COMS=[], INCAPS=[], FERIADOS=[], FEX={}, INC={}, OCULTOS=[];
 const claveMes=()=>`${ANIO}-${String(MES+1).padStart(2,"0")}`;
 const notasMes=()=>DATOS.notas[claveMes()]??={inc:{baja:false,ing:false,aus:false,tard:false,feri:false,incap:false,com:false},bajas:[],ingresos:[],coms:[],incaps:[],feriados:[],fex:{}};
@@ -124,6 +124,7 @@ function reconstruir(){
   HOY=cm===hm?Number(HOY_ISO.slice(8)):(cm<hm?99:0);
   const n=notasMes();
   n.inc.no??={};n.inc.abre??={};INC=n.inc;BAJAS=n.bajas;INGRESOS=n.ingresos;COMS=n.coms;INCAPS=n.incaps;FERIADOS=n.feriados;FEX=n.fex;OCULTOS=n.ocultos??=[];
+  DATOS.visitas??={};
   AX=DATOS.asesoras;
   AX.forEach(a=>{if(/^BK\s+/i.test(a.nombre)||/\s+BK$/i.test(a.nombre)){a.nombre=a.nombre.replace(/^BK\s+/i,"").replace(/\s+BK$/i,"").trim();a.bk=true}});
   if(!DATOS.mig1){const l=AX.find(a=>a.id===9&&/LUISA ARCIA/i.test(a.nombre));if(l){l.punto="";l.punto0=""}DATOS.mig1=1}
@@ -169,6 +170,7 @@ const I={
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>',
   back:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>',
   chev:'<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6 7-11.5a7 7 0 0 0-14 0C5 15 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
   list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/></svg>',
   prev:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>',
   next:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>',
@@ -181,7 +183,7 @@ const sinSalida=()=>AS.filter(a=>a.marcas[HOY]&&a.marcas[HOY].e&&!a.marcas[HOY].
 const libresHoy=()=>AS.filter(a=>a.estatus[HOY]===4).length;
 /* ---------- Pantallas ---------- */
 const top=(t1,t2,atras)=>`<header class="top">${atras?`<button class="back" data-act="${atras}" aria-label="Volver">${I.back}</button>`:`<img src="logo.png" alt="TRIXO">`}<div><div class="t1">${t1}</div><div class="t2">${t2}</div></div></header>`;
-const nav=a=>`<nav class="nav" aria-label="Secciones">${[["fot","Fotos",I.cam],["bit","Marcas",I.list],["rep","Reporte",I.xls]].map(([k,l,ic])=>`<button data-go="${k}" ${a===k?'aria-current="page"':""}>${ic}${l}</button>`).join("")}</nav>`;
+const nav=a=>`<nav class="nav" aria-label="Secciones">${[["fot","Fotos",I.cam],["bit","Marcas",I.list],["vis","Visitas",I.pin],["rep","Reporte",I.xls]].map(([k,l,ic])=>`<button data-go="${k}" ${a===k?'aria-current="page"':""}>${ic}${l}</button>`).join("")}</nav>`;
 
 /* ---------- Fotos: subir, leer y revisar una por una ---------- */
 const mins=h=>{const[H,M]=h.split(":").map(Number);return H*60+M};
@@ -357,7 +359,7 @@ function notasExcel(){
 function vRep(){
   const l0=lunesDe(SEL), dias=[0,1,2,3,4,5,6].map(i=>l0+i), fin=Math.min(l0+6,DIAS_MES), ini=Math.max(l0,1);
   const cab1=dias.map((d,i)=>`<th>${d>=1&&d<=DIAS_MES?d:""}</th>`).join(""), cab2=dias.map((d,i)=>`<th>${DL[i]}</th>`).join("");
-  const filas=AS.map(a=>{const t=totales(a);let r=`<tr><td class="n">${esc(a.nombre)}</td>`;
+  const filas=AS.filter(a=>!a.bk).map(a=>{const t=totales(a);let r=`<tr><td class="n">${esc(a.nombre)}</td>`;
     dias.forEach(d=>{const c=d>=1&&d<=DIAS_MES?a.estatus[d]:0;r+=c?`<td style="background:var(--s${c});color:var(--s${c})">${c}</td>`:"<td></td>"});
     return r+[1,2,3,4,5].map(k=>`<td class="t s${k}">${t[k]}</td>`).join("")+"</tr>"}).join("");
   const nIn=["baja","ing","aus","tard","sant","feri","incap","com"].filter(activa).length;
@@ -388,6 +390,7 @@ function vRep(){
       ${wkNav(l0)}
       <div class="ley1">${[1,2,3,4,5].map(k=>`<span><span class="dot s${k}">${k}</span>${["","Asist.","Ausenc.","Incap.","Libre","Vac."][k]}</span>`).join("")}</div>
       <div class="prev sem" tabindex="0" aria-label="Vista previa del Excel por semana"><table><thead><tr><th class="n">NOMBRE</th>${cab1}<th class="t">1</th><th class="t">2</th><th class="t">3</th><th class="t">4</th><th class="t">5</th></tr><tr class="l2"><th class="n">${MESES[MES].toUpperCase()}</th>${cab2}<th colspan="5">Totales del mes</th></tr></thead><tbody>${filas}</tbody></table></div>
+      <p class="mut" style="margin:8px 0 0">El Excel trae además las pestañas <b>Visitas</b> y <b>Backups</b> (las backup salen solo ahí).</p>
       <div class="xnotas"><div class="xt">Debajo del Excel</div>${notasExcel()}</div></div>
     <button class="btn" data-act="bajar" data-n="Asistencia ${MESES[MES]} ${ANIO}.xlsx" aria-label="Descargar Excel" title="Descargar Excel">${I.xls}</button>
   </div>`+nav("rep");
@@ -411,7 +414,7 @@ function vBit(){
     const fecha=d=>new Date(Date.UTC(ANIO,MES,d)).getUTCDate();
     const mesDe=d=>d<1?"nov":d>DIAS_MES?"ene":"";
     const cab=dias.map((d,i)=>`<th class="${d===SEL?"sel":""}${d===HOY?" hoy":""}" data-sel="${d>=1&&d<=DIAS_MES?d:""}"><span>${DL[i]}</span><b>${fecha(d)}</b></th>`).join("");
-    const pend=choquesLibre(),sem=semanaIso(iso(ANIO,MES,SEL)),filas=AS.map(a=>{const pl=pend.find(x=>x.a===a&&dias.includes(x.d)),ps=puntosEn(a,sem[0],sem[6]),mp=ps.length>1;return `<tr data-q="${llave(a)}"><th class="nm" data-nm="${a.id}"><b>${nomH(a)}</b><small>${esc(puntoDe(a,iso(ANIO,MES,SEL))||"")||(a.bk?"Sin punto asignado":"")}</small>${pl?`<u class="alb" data-al="${a.id}:${pl.d}">Asignar libre</u>`:""}</th>${dias.map(d=>celda(a,d,mp)).join("")}</tr>`}).join("");
+    const pend=choquesLibre(),sem=semanaIso(iso(ANIO,MES,SEL)),filas=AS.map(a=>{const pl=pend.find(x=>x.a===a&&dias.includes(x.d)),ps=puntosEn(a,sem[0],sem[6]),mp=a.bk||ps.length>1;return `<tr data-q="${llave(a)}"><th class="nm" data-nm="${a.id}"><b>${nomH(a)}</b><small>${esc(puntoDe(a,iso(ANIO,MES,SEL))||"")||(a.bk?"Sin punto asignado":"")}</small>${pl?`<u class="alb" data-al="${a.id}:${pl.d}">Asignar libre</u>`:""}</th>${dias.map(d=>celda(a,d,mp)).join("")}</tr>`}).join("");
     const fin=Math.min(l0+6,DIAS_MES), ini=Math.max(l0,1);
     cuerpo=`<input class="busq" type="search" autocomplete="off" placeholder="🔍 Buscar asesora" value="${esc(QB)}">${avisoCambios()}${wkNav(l0)}
     <div class="wk" tabindex="0" aria-label="Bitácora de la semana"><table><thead><tr><th class="nm">Nombre y punto</th>${cab}</tr></thead><tbody>${filas}</tbody></table></div>
@@ -435,6 +438,19 @@ function vBit(){
   }
   return top("Marcas",`${SEMLARGO[hoyD.getDay()]} ${hoyD.getDate()} de ${MESES[hoyD.getMonth()].toLowerCase()} de ${hoyD.getFullYear()}`)+`<div class="scroll">
     ${BV==="dia"?`<div style="display:flex;gap:8px;align-items:center"><div style="flex:1;min-width:0">${seg}</div><button class="btn" data-act="bajarsemana" aria-label="Exportar marcas de la semana a Excel" title="Exportar marcas de la semana a Excel" style="align-self:center">${I.xls}</button></div>`:seg}${cuerpo}</div>`+nav("bit");
+}
+
+/* ---------- Visitas: Nuria toca la celda del día en que visitó a cada persona en su punto ---------- */
+const visitada=(id,f)=>!!(DATOS.visitas[f]&&DATOS.visitas[f][id]);
+const visDentro=(a,d)=>{const f=iso(ANIO,MES,d);return (visitada(a.id,f)?"<b>1</b>":"")+(a.bk?`<u class="ptc">${esc((puntoDe(a,f)||"sin punto").replace(/^MXM\s+/i,""))}</u>`:"")};
+function vVis(){
+  const l0=lunesDe(SEL), dias=[0,1,2,3,4,5,6].map(i=>l0+i), dentro=d=>d>=1&&d<=DIAS_MES;
+  const cab=dias.map((d,i)=>`<th class="${d===SEL?"sel":""}${d===HOY?" hoy":""}" data-sel="${dentro(d)?d:""}"><span>${DL[i]}</span><b>${new Date(Date.UTC(ANIO,MES,d)).getUTCDate()}</b></th>`).join("");
+  const filas=AS.map(a=>`<tr data-q="${llave(a)}"><th class="nv"><b>${nomH(a)}</b><small>${esc(puntoDe(a,iso(ANIO,MES,SEL))||"")||(a.bk?"Sin punto asignado":"")}</small></th>${dias.map(d=>dentro(d)?`<td data-vis="${a.id}:${d}" class="${visitada(a.id,iso(ANIO,MES,d))?"visto":""}" role="button" aria-pressed="${visitada(a.id,iso(ANIO,MES,d))}" aria-label="${esc(a.nombre)}, día ${d}">${visDentro(a,d)}</td>`:'<td class="fuera"></td>').join("")}</tr>`).join("");
+  return top("Visitas",`${MESES[MES]} ${ANIO}`)+`<div class="scroll">
+    <p class="mut">Toca el día en que visitaste el punto: la celda queda en verde con un 1. Toca otra vez para quitarlo.</p>
+    <input class="busq" type="search" autocomplete="off" placeholder="🔍 Buscar asesora o punto" value="${esc(QB)}">${wkNav(l0)}
+    <div class="wk vis" tabindex="0" aria-label="Visitas de la semana"><table><thead><tr><th class="nm">Nombre y punto</th>${cab}</tr></thead><tbody>${filas}</tbody></table></div></div>`+nav("vis");
 }
 
 /* ---------- Hoja para corregir un día (marca o estatus) ---------- */
@@ -504,7 +520,7 @@ function notasDatos(){
   return o;
 }
 /* Pestaña aparte del Excel para backups: punto, entrada y salida día por día. */
-const hojaBK=fechas=>AS.filter(a=>a.bk).map(a=>({nombre:a.nombre,dias:fechas.map(f=>{const m=(DATOS.marcas[f]&&DATOS.marcas[f][a.id])||{},c=estatusDe(a,f);return{fecha:`${Number(f.slice(8))}/${Number(f.slice(5,7))}`,dia:SEMLARGO[isoDow(f)],punto:puntoDe(a,f)||"",e:m.e?ampm(m.e):"",s:m.s?ampm(m.s):"",codigo:c&&c!==1?c:null,estatus:c&&c!==1?ESTATUS[c]:""}})}));
+const hojaBK=fechas=>AS.filter(a=>a.bk).map(a=>({nombre:a.nombre,dias:fechas.map(f=>{const m=(DATOS.marcas[f]&&DATOS.marcas[f][a.id])||{},c=estatusDe(a,f);const av=f.slice(0,7)===claveMes()?alertasCelda(a,Number(f.slice(8))).map(x=>x.t):[];return{fecha:`${Number(f.slice(8))}/${Number(f.slice(5,7))}`,dia:SEMLARGO[isoDow(f)],punto:puntoDe(a,f)||"",e:m.e?ampm(m.e):"",s:m.s?ampm(m.s):"",codigo:c??null,estatus:c?ESTATUS[c]:"",tardia:!!(m.e&&tarde(a,m.e,f)),obs:av.join(" ")}})}));
 async function bajarSemana(){
   await guardarSiCambio();
   const l0=lunesDe(SEL),dias=[0,1,2,3,4,5,6].map(i=>l0+i),L=["L","K","M","J","V","S","D"];
@@ -512,7 +528,7 @@ async function bajarSemana(){
   const nm=d=>new Date(Date.UTC(ANIO,MES,d)).getUTCDate();
   const cuerpo={tipo:"semana",bk:hojaBK(semanaIso(iso(ANIO,MES,SEL))),titulo:`Marcas ${nm(dias[0])}–${nm(dias[6])} ${MESES[new Date(Date.UTC(ANIO,MES,dias[6])).getUTCMonth()].slice(0,3).toLowerCase()} ${ANIO}`,
     dias:dias.map((d,i)=>`${L[i]} ${nm(d)}`),
-    filas:AS.map(a=>({punto:ptoLista(puntosEn(a,iso(ANIO,MES,dias[0]),iso(ANIO,MES,dias[6]))," → "),nombre:nomX(a),celdas:dias.map(d=>{const m=d>=1&&d<=DIAS_MES?a.marcas[d]:null;return{e:m&&m.e?fh(m.e):"",s:m&&m.s?fh(m.s):"",codigo:d>=1&&d<=DIAS_MES?(a.estatus[d]??null):null,tardia:!!(m&&m.e&&tarde(a,m.e,iso(ANIO,MES,d))),avisos:d>=1&&d<=DIAS_MES?[...(m&&puntosEn(a,iso(ANIO,MES,dias[0]),iso(ANIO,MES,dias[6])).length>1?[`Punto ese día: ${puntoDe(a,iso(ANIO,MES,d))||"sin punto"}`]:[]),...alertasCelda(a,d).map(x=>x.t)]:[]}})}))};
+    filas:AS.filter(a=>!a.bk).map(a=>({punto:ptoLista(puntosEn(a,iso(ANIO,MES,dias[0]),iso(ANIO,MES,dias[6]))," → "),nombre:nomX(a),celdas:dias.map(d=>{const m=d>=1&&d<=DIAS_MES?a.marcas[d]:null;return{e:m&&m.e?fh(m.e):"",s:m&&m.s?fh(m.s):"",codigo:d>=1&&d<=DIAS_MES?(a.estatus[d]??null):null,tardia:!!(m&&m.e&&tarde(a,m.e,iso(ANIO,MES,d))),avisos:d>=1&&d<=DIAS_MES?[...(m&&puntosEn(a,iso(ANIO,MES,dias[0]),iso(ANIO,MES,dias[6])).length>1?[`Punto ese día: ${puntoDe(a,iso(ANIO,MES,d))||"sin punto"}`]:[]),...alertasCelda(a,d).map(x=>x.t)]:[]}})}))};
   try{
     const r=await fetch("/api/excel",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(cuerpo)});
     if(!r.ok)throw new Error();
@@ -525,7 +541,8 @@ async function bajarExcel(){
   await guardarSiCambio();
   const L=["D","L","K","M","J","V","S"], dias=[...Array(DIAS_MES)];
   const cuerpo={bk:hojaBK([...Array(DIAS_MES)].map((_,i)=>iso(ANIO,MES,i+1))),titulo:`${MESES[MES]} ${ANIO}`,diasMes:DIAS_MES,letras:dias.map((_,i)=>L[dow(i+1)]),
-    filas:AS.map(a=>({punto:ptoLista(puntosEn(a,iso(ANIO,MES,1),iso(ANIO,MES,DIAS_MES))," / "),nombre:nomX(a),codigos:dias.map((_,i)=>a.estatus[i+1]??null)})),notas:notasDatos()};
+    visitas:AS.map(a=>({punto:ptoLista(puntosEn(a,iso(ANIO,MES,1),iso(ANIO,MES,DIAS_MES))," / "),nombre:nomX(a),dias:dias.map((_,i)=>visitada(a.id,iso(ANIO,MES,i+1))?(a.bk?puntoDe(a,iso(ANIO,MES,i+1))||"sin punto":""):null)})),
+    filas:AS.filter(a=>!a.bk).map(a=>({punto:ptoLista(puntosEn(a,iso(ANIO,MES,1),iso(ANIO,MES,DIAS_MES))," / "),nombre:nomX(a),codigos:dias.map((_,i)=>a.estatus[i+1]??null)})),notas:notasDatos()};
   try{
     const r=await fetch("/api/excel",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(cuerpo)});
     if(!r.ok)throw new Error();
@@ -548,7 +565,7 @@ function fundir(base,mio,suyo){
   new Set([...Object.keys(mio),...Object.keys(suyo)]).forEach(k=>{const v=fundir(obj(base)?base[k]:undefined,mio[k],suyo[k]);if(v!==undefined)r[k]=v});
   return r;
 }
-const leerServidor=async()=>Object.assign({asesoras:[],marcas:{},est:{},notas:{}},await (await fetch("/api/estado",{cache:"no-store"})).json()||{});
+const leerServidor=async()=>Object.assign({asesoras:[],marcas:{},est:{},notas:{},visitas:{}},await (await fetch("/api/estado",{cache:"no-store"})).json()||{});
 let cargado=false;
 async function cargar(){
   const d=await leerServidor();
@@ -587,7 +604,7 @@ async function sondear(){
 /* ---------- Motor ---------- */
 function pintar(){
   let k=vista;if(!AS.length&&k==="rep")k="fot";if(!AS.length&&k==="bit")BV="hor";
-  const v={fot:vFot,leyendo:vLeyendo,revisar:vRevisar,fin:vFin,rep:vRep,bit:vBit}[k]();
+  const v={fot:vFot,leyendo:vLeyendo,revisar:vRevisar,fin:vFin,rep:vRep,bit:vBit,vis:vVis}[k]();
   const s=document.querySelector(".scroll"), y=s?s.scrollTop:0;
   $("app").innerHTML=v;
   const n=document.querySelector(".scroll"); if(n)n.scrollTop=k===prevVista?y:0; prevVista=k;
@@ -616,6 +633,8 @@ document.addEventListener("click",e=>{
   if(e.target.closest("[data-cambab]")){CAMB_AB=!CAMB_AB;pintar();return}
   const al=e.target.closest("[data-al]");if(al){const[i,d]=al.dataset.al.split(":").map(Number);abrirCelda(i,d);return}
   const nm=e.target.closest("[data-nm]");if(nm){HOJA={tipo:"baja",pre:Number(nm.dataset.nm)};pintarHoja();return}
+  const vi=e.target.closest("[data-vis]");if(vi){const[i,d]=vi.dataset.vis.split(":").map(Number),f=iso(ANIO,MES,d),v=(DATOS.visitas[f]??={});
+    if(v[i])delete v[i];else v[i]=1;vi.classList.toggle("visto",!!v[i]);vi.setAttribute("aria-pressed",!!v[i]);vi.innerHTML=visDentro(AX[i],d);guardarSiCambio();return}
   const cel=e.target.closest("[data-cel]");if(cel){const[i,d]=cel.dataset.cel.split(":").map(Number);abrirCelda(i,d);return}
   const sd=e.target.closest("[data-sel]");if(sd&&sd.dataset.sel){SEL=Number(sd.dataset.sel);pintar();return}
   const wk=e.target.closest("[data-wk]");if(wk){moverSel(Number(wk.dataset.wk));pintar();return}
