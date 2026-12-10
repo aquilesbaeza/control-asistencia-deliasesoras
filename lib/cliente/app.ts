@@ -111,6 +111,13 @@ function limpiarRestos(ax){
     else if(e[id]===1&&!tieneMarca(a.id,f)&&libreAuto(a,f)&&libreResuelto(a,f))delete e[id]}));
 }
 
+/* Las que estaban libres el miércoles 9 dic tienen el miércoles como día libre fijo. */
+function libresMiercoles(ax){
+  const k=t=>String(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+  ["BARBERENA","AURA LILA","EVANY","YORLYN"].forEach(c=>{const a=ax.find(a=>k(a.nombre).includes(c));if(!a)return;a.libre=3;delete a.lh;
+    const e=DATOS.est["2026-12-08"];if(e&&e[a.id]===1&&!tieneMarca(a.id,"2026-12-08"))delete e[a.id]});
+}
+
 function reconstruir(){
   DIAS_MES=new Date(Date.UTC(ANIO,MES+1,0)).getUTCDate();
   const cm=claveMes(), hm=HOY_ISO.slice(0,7);
@@ -125,6 +132,7 @@ function reconstruir(){
   if(!DATOS.mig4){listaOficial(AX,n);DATOS.mig4=1}
   if(!DATOS.mig5){ajustesPlanilla(AX);DATOS.mig5=1}
   if(!DATOS.mig6){limpiarRestos(AX);DATOS.mig6=1}
+  if(!DATOS.mig7){libresMiercoles(AX);DATOS.mig7=1}
   const pos=a=>a.orden??a.id;
   const r0={};AX.forEach(a=>{const k=a.punto||"#"+a.id;if(r0[k]==null||pos(a)<r0[k])r0[k]=pos(a)});
   AS=AX.filter(a=>!a.oculta&&(!a.baja||a.baja.slice(0,7)>=cm)).sort((x,y)=>r0[x.punto||"#"+x.id]-r0[y.punto||"#"+y.id]||pos(x)-pos(y));
