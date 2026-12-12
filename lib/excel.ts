@@ -320,7 +320,7 @@ function hojaMes(wb: ExcelJS.Workbook, nombre: string, e: EntradaExcel, filas: (
 }
 
 /** Secciones debajo de la tabla: barra de título con el color de la sección, encabezados en un tono claro y filas alternadas. */
-function secciones(ws: ExcelJS.Worksheet, r: number, ult: number, ss: Seccion[]) {
+function secciones(ws: ExcelJS.Worksheet, r: number, ult: number, ss: Seccion[], fijos?: [number, number][], negrita = 3) {
   const ancho = (c1: number, c2: number) => {
     let w = 0;
     for (let c = c1; c <= c2; c++) w += ws.getColumn(c).width || 9;
@@ -331,7 +331,7 @@ function secciones(ws: ExcelJS.Worksheet, r: number, ult: number, ss: Seccion[])
     const tinta = TINTA[s.color] || "1D2326";
     const n = s.cab.length, resto = ult - 13, mitad = 13 + Math.ceil(resto / 2);
     // Columnas: Punto (A:B), Nombre (C:M) y el resto repartido; una sola columna = todo el ancho.
-    const tramos: [number, number][] = n === 1 ? [[1, ult]] : [[1, 2], [3, 13], ...(n === 3 ? [[14, ult] as [number, number]] : [[14, mitad], [mitad + 1, ult]] as [number, number][])];
+    const tramos: [number, number][] = fijos ?? (n === 1 ? [[1, ult]] : [[1, 2], [3, 13], ...(n === 3 ? [[14, ult] as [number, number]] : [[14, mitad], [mitad + 1, ult]] as [number, number][])]);
     const fila = (vals: string[], fondo: string, fuente: Partial<ExcelJS.Font>, alto?: number) => {
       tramos.forEach(([c1, c2], i) => {
         if (c2 > c1) ws.mergeCells(r, c1, r, c2);
@@ -356,8 +356,9 @@ function secciones(ws: ExcelJS.Worksheet, r: number, ult: number, ss: Seccion[])
     r++;
     if (n > 1) fila(s.cab, claro(s.color, 0.4), { bold: true, size: 9, color: { argb: "FF" + tinta } }, 18);
     s.filas.forEach((f, i) => fila(f, i % 2 ? claro(s.color, 0.12) : "FFFFFF", n > 1 ? { bold: false } : {}));
-    if (n > 1) for (let k = r - s.filas.length; k < r; k++) ws.getCell(k, 3).font = { size: 10, bold: true, color: { argb: "FF1D2326" } };
+    if (n > 1) for (let k = r - s.filas.length; k < r; k++) ws.getCell(k, negrita).font = { size: 10, bold: true, color: { argb: "FF1D2326" } };
   }
+  return r;
 }
 
 export async function crearExcel(e: EntradaExcel): Promise<Buffer> {
@@ -400,6 +401,10 @@ export interface EntradaSemana {
   fer?: boolean[];
   /** Ya ordenadas por zona. */
   filas: (FilaSemana & { punto: string; zona: string })[];
+  /** Tardías y salidas anticipadas de la semana: [nombre, día, comentario]. Solo en este Excel (no en el del mes). */
+  avisos?: string[][];
+  /** Cambios de horario, punto o libre que empiezan en la semana (un texto cada uno). */
+  cambios?: string[];
 }
 
 /** Marcas de una semana en UNA hoja, igual que la pantalla: la tabla principal y debajo la de Backups. Carta horizontal. */
@@ -495,7 +500,12 @@ function hojaSemana(wb: ExcelJS.Workbook, nombre: string, e: EntradaSemana) {
     r++; // fila en blanco
     ws.getCell(r, 1).value = "Backups";
     ws.getCell(r, 1).font = { bold: true, size: 11 };
-    tabla(encabezado(r + 1, true), e.bk, true);
+    r = tabla(encabezado(r + 1, true), e.bk, true);
   }
+  // Tardías y salidas anticipadas: Nombre (Punto+Nombre), Día (Horario) y el comentario en el resto.
+  if (e.avisos && e.avisos.length)
+    r = secciones(ws, r, ult, [{ titulo: "Tardías y salidas anticipadas", color: "F6B9A2", cab: ["Nombre", "Día", "Comentario"], filas: e.avisos }], [[1, 2], [c0, c0 + 1], [dc, ult]], 1);
+  if (e.cambios && e.cambios.length)
+    secciones(ws, r, ult, [{ titulo: "Cambios de la semana", color: "E3ECEF", cab: ["Cambio"], filas: e.cambios.map((t) => [t]) }]);
   bordes(ws);
 }

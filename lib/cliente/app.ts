@@ -129,6 +129,8 @@ function reconstruir(){
   limpiarRestos(AX);
   if(!DATOS.mig7){libresMiercoles(AX);DATOS.mig7=1}
   DATOS.ptoDia??={};
+  /* Quita de los comentarios del mes los avisos automáticos que quedaron guardados (cambios de horario, punto o libre, tardías, salidas). */
+  if(!DATOS.mig9){const auto=/^(Horario|Punto|Libre) – |^Falta la salida de |^Llegó tarde: |^Salida anticipada[: –]/;const fl=x=>{if(x)for(let i=x.length-1;i>=0;i--)if(auto.test(String(x[i])))x.splice(i,1)};Object.values(DATOS.notas).forEach(m=>{fl(m.coms);fl(m.ocultos)});DATOS.mig9=1}
   /* Las backup pasan a punto por día: cada cambio con fecha real queda solo en esa fecha. */
   if(!DATOS.mig8){AX.forEach(a=>{if(a.bk)(a.ph||[]).forEach(x=>{if(x.d!=="0000-00-00"&&x.p)(DATOS.ptoDia[x.d]??={})[a.id]=x.p})});DATOS.mig8=1}
   const pos=a=>a.orden??a.id;
@@ -201,17 +203,18 @@ const nav=a=>`<nav class="nav" aria-label="Secciones">${[["bit","Marcas",I.list]
 
 /* ---------- Fotos: subir, leer y revisar una por una ---------- */
 const mins=h=>{const[H,M]=h.split(":").map(Number);return H*60+M};
+/* Las únicas dos reglas de rojo (Marcas y Excel de la semana):
+   tardía = entrada más de 10 minutos después de su hora de entrada (10:00 → rojo desde 10:11);
+   salida anticipada = salida antes de su hora de salida (sin margen), siempre que sea después de la entrada. */
 const tarde=(a,e,f)=>mins(e)>mins(horasDe(a,f||HOY_ISO).e)+10;
-const salioAntes=(a,m,f)=>!!(m&&m.s&&mins(m.s)<mins(horasDe(a,f).s)-10&&(!m.e||mins(m.s)>mins(m.e)));
-/* Avisos de una celda con marca: cambio de punto, tardía y salida anticipada. k=clave, c=etiqueta corta, t=mensaje para Nuria. */
-const alertasCelda=(a,d)=>{
-  const m=a.marcas[d];if(!m)return[];
-  const f=iso(ANIO,MES,d),h=horasDe(a,f),r=[],dd=x=>`${Number(x.slice(8))}/${Number(x.slice(5,7))}`;
-  (a.bk?[]:a.ph||[]).forEach((x,i)=>{if(!i||x.d>f||x.d<iso(ANIO,MES,1))return;for(let g=Number(x.d.slice(8));g<d;g++)if(a.marcas[g])return;r.push({k:"punto",c:"Nuevo punto",t:`Nuria, desde el ${dd(x.d)} ${a.nombre} pasó ${deA(a.ph[i-1].p,x.p)}.`})});
-  if(m.e&&tarde(a,m.e,f))r.push({k:"tarde",c:"Tardía",t:`Llegó tarde: entró a las ${ampm(m.e)} y su horario es a las ${ampm(h.e)}`});
-  if(salioAntes(a,m,f))r.push({k:"sal",c:"Salió antes",t:`Salida anticipada: salió a las ${ampm(m.s)} y su horario termina a las ${ampm(h.s)}`});
+const salioAntes=(a,m,f)=>!!(m&&m.s&&mins(m.s)<mins(horasDe(a,f).s)&&(!m.e||mins(m.s)>mins(m.e)));
+/* Tardía y salida anticipada de una marca, con su comentario. */
+const avisosMarca=(a,m,f)=>{const h=horasDe(a,f),r=[];if(!m)return r;
+  if(m.e&&tarde(a,m.e,f))r.push(`Llegó tarde: entró a las ${ampm(m.e)} y su horario es a las ${ampm(h.e)}`);
+  if(salioAntes(a,m,f))r.push(`Salida anticipada: salió a las ${ampm(m.s)} y su horario termina a las ${ampm(h.s)}`);
   return r};
-const salidasAnt=()=>{const r=[];AS.forEach(a=>Object.keys(a.marcas).forEach(d=>{const x=alertasCelda(a,Number(d)).find(y=>y.k==="sal");if(x)r.push(`Salida anticipada – ${nomX(a)} (${fd(Number(d))}): ${x.t.replace("Salida anticipada: ","")}`)}));return r};
+/* Tardías y salidas anticipadas de los días dados (del mes visto), en el orden de la lista. Solo van al Excel de la semana, no al del mes. */
+const avisosDias=(lista,dias)=>{const r=[];lista.forEach(a=>dias.forEach(d=>{if(d<1||d>DIAS_MES)return;avisosMarca(a,a.marcas[d],iso(ANIO,MES,d)).forEach(t=>r.push([tit(a.nombre)+(a.bk?" BK":""),`${DS[(dow(d)+6)%7]} ${fd(d)}`,t]))}));return r};
 const listaMotor=()=>AS.map(a=>({id:String(a.id),nombre:a.nombre.replace(/^BK\s+/i,"").replace(/\s+BK$/i,""),punto:a.punto}));
 const ctxMotor=()=>{const m={},h={};AS.forEach(a=>{const x=DATOS.marcas[FECHA_CAP]&&DATOS.marcas[FECHA_CAP][a.id];if(x)m[a.id]={entrada:x.e,salida:x.s};else if([3,4,5].includes(estDia(a,FECHA_CAP)))m[a.id]={entrada:"00:00",salida:"00:00"};h[a.id]={entrada:horasDe(a,FECHA_CAP).e}});return{fecha:FECHA_CAP,marcasHoy:m,horarios:h}};
 const fdd=f=>`${Number(f.slice(8))}/${Number(f.slice(5,7))}`;
@@ -244,11 +247,18 @@ const llave=a=>{const s=vista==="vis"||vista==="rep"?[iso(ANIO,MES,1),iso(ANIO,M
 /* Oculta las filas que no coinciden con lo escrito en el buscador, y las zonas que quedan vacías. */
 const filtrar=()=>{const q=norm(QB).split(/\s+/).filter(Boolean);document.querySelectorAll("[data-q]").forEach(el=>{el.style.display=q.every(w=>el.dataset.q.includes(w))?"":"none"});
   document.querySelectorAll("tr[data-z]").forEach(z=>{let n=z.nextElementSibling,v=false;while(n&&!n.dataset.z){if(n.style.display!=="none")v=true;n=n.nextElementSibling}z.style.display=v?"":"none"})};
-/* Hora en formato de reloj: hora, minutos y AM/PM (nunca 19:00). Guarda en 24 h por dentro. */
-const selHora=(key,val)=>{const H=val?Number(val.split(":")[0]):null,M=val?Number(val.split(":")[1]):null,h12=H==null?"":(H%12||12),ap=H==null?"":(H>=12?"PM":"AM");
+/* Hora en formato de reloj (nunca 19:00). Guarda en 24 h por dentro.
+   modo "e" (entrada): siempre de mañana, 1–12 → 01:00–12:00 (el 12 es mediodía). modo "s" (salida): siempre de tarde,
+   1–11 → 13:00–23:00 y el 12 es 12:00. Sin modo (revisión de fotos): con selector AM/PM, porque ahí decide si es entrada o salida. */
+const h24=(h,modo)=>{h=Number(h);return modo==="s"?(h===12?12:h%12+12):h};
+const selHora=(key,val,modo)=>{const H=val?Number(val.split(":")[0]):null,M=val?Number(val.split(":")[1]):null,h12=H==null?"":(H%12||12),ap=H==null?"":(H>=12?"PM":"AM");
   const o=(v,t,sel)=>`<option value="${v}" ${sel?"selected":""}>${t}</option>`;
-  return `<span class="h3" id="${key}" data-h3="${key}"><select data-hh aria-label="Hora">${o("","--",h12==="")}${[...Array(12)].map((_,i)=>o(i+1,i+1,h12===i+1)).join("")}</select>:<select data-hm aria-label="Minutos">${o("","--",H==null)}${[...Array(60)].map((_,i)=>{const t=String(i).padStart(2,"0");return o(t,t,H!=null&&M===i)}).join("")}</select><select data-hap aria-label="AM o PM">${o("","--",ap==="")}${o("AM","AM",ap==="AM")}${o("PM","PM",ap==="PM")}</select></span>`};
-const valHora=el=>{const h=el.querySelector("[data-hh]").value,m=el.querySelector("[data-hm]").value,a=el.querySelector("[data-hap]").value;if(!h||!a)return null;return `${String((Number(h)%12)+(a==="PM"?12:0)).padStart(2,"0")}:${m||"00"}`};
+  /* Una hora ya guardada que no sigue la regla (p. ej. una salida de mañana) se avisa tal cual, sin cambiarla. */
+  const rara=modo&&H!=null&&h24(h12,modo)!==H;
+  return `<span class="h3" id="${key}" data-h3="${key}"${modo?` data-hmodo="${modo}"`:""}><select data-hh aria-label="Hora">${o("","--",h12==="")}${[...Array(12)].map((_,i)=>o(i+1,i+1,h12===i+1)).join("")}</select>:<select data-hm aria-label="Minutos">${o("","--",H==null)}${[...Array(60)].map((_,i)=>{const t=String(i).padStart(2,"0");return o(t,t,H!=null&&M===i)}).join("")}</select>${modo?"":`<select data-hap aria-label="AM o PM">${o("","--",ap==="")}${o("AM","AM",ap==="AM")}${o("PM","PM",ap==="PM")}</select>`}</span>${rara?`<small class="hrara">Guardada: ${ampm(val)}</small>`:""}`};
+const valHora=el=>{const h=el.querySelector("[data-hh]").value,m=el.querySelector("[data-hm]").value,modo=el.dataset.hmodo;if(!h)return null;
+  if(modo)return `${String(h24(h,modo)).padStart(2,"0")}:${m||"00"}`;
+  const a=el.querySelector("[data-hap]").value;if(!a)return null;return `${String((Number(h)%12)+(a==="PM"?12:0)).padStart(2,"0")}:${m||"00"}`};
 /* Lupa: filtra por cualquier parte del nombre, apellido o punto (sin importar tildes ni mayúsculas). */
 function resultadosBusqueda(cand){
   const q=norm(QF).split(/\s+/).filter(Boolean);
@@ -334,7 +344,9 @@ const ausencias=()=>ordenRep().map(a=>{const l=Object.keys(a.estatus).map(Number
 const tramos=k=>{const r=[];ordenRep().forEach(a=>{let d1=0;for(let d=1;d<=DIAS_MES+1;d++){const on=d<=DIAS_MES&&a.estatus[d]===k;if(on&&!d1)d1=d;if(!on&&d1){r.push([ptoDias(a,[...Array(d-d1)].map((_,i)=>d1+i)),a.nombre,fd(d1),fd(d-1)]);d1=0}}});return r};
 const laboraron=d=>ordenRep().filter(a=>a.marcas[d]||a.estatus[d]===1);
 const comAuto=()=>comAutoRaw().filter(t=>!OCULTOS.includes(t));
-const comAutoRaw=()=>[...sinSalida().map(a=>`Falta la salida de ${a.nombre} (${fd(HOY)})`),...cambiosLista(iso(ANIO,MES,1),iso(ANIO,MES,DIAS_MES))];
+/* En el Reporte (pantalla y Excel del mes) lo automático es solo Ausencias, Vacaciones, Incapacidades, Ingresos y Bajas (sus secciones).
+   Cambios de horario/punto/libre, tardías y salidas anticipadas van solo en Marcas (Excel de la semana). */
+const comAutoRaw=()=>[];
 /* [clave, título, color, encabezados, filas]. Ausencia, Incapacidad y Vacaciones con el color de su estatus. */
 const SECS=()=>[
   ["aus","Ausencias","F6B9A2",["Punto","Nombre","Días","Fechas"],ausencias().map(x=>[x.p,x.a.nombre,String(x.n),x.l])],
@@ -428,11 +440,12 @@ const visitada=(id,f)=>!!(DATOS.visitas[f]&&DATOS.visitas[f][id]);
 const celVis=(a,d,f,bk,cl)=>{const v=visitada(a.id,f),p=puntoDe(a,f)||"",dom=isoDow(f)===0,t=dom?"Libre":bk?d2(p):"";
   return `<td data-vis="${a.id}:${d}" class="vd${cl}${dom?" dom":""}${v?" visto":""}" role="button" aria-pressed="${v}" aria-label="${nomT(a)}, día ${d}">${t?`<span class="vt">${t}</span>`:""}</td>`};
 function vVis(){
-  const fs=[...Array(DIAS_MES)].map((_,i)=>iso(ANIO,MES,i+1)),fr=fs.includes(HOY_ISO)?HOY_ISO:fs[fs.length-1],sv=semanaIso(HOY_ISO),W=Math.max(56,anchoPto()),{pw,nw}=anchos();let zp=null;
+  /* Compacta: días angostos en la principal (solo color y "Libre"); en Backups el ancho del punto más largo en 2 líneas. Filas de ~32 px. */
+  const fs=[...Array(DIAS_MES)].map((_,i)=>iso(ANIO,MES,i+1)),fr=fs.includes(HOY_ISO)?HOY_ISO:fs[fs.length-1],sv=semanaIso(HOY_ISO),W=34,WB=Math.max(34,anchoPto()-4),pw=anchoTxt(porZona(fr).map(({a})=>puntoDe(a,fr)||""),"500 9px")+10,nw=Math.min(innerWidth<600?112:140,anchoTxt(AS.map(a=>tit(a.nombre)),"600 9.5px")+12);let zp=null;
   /* ws = empieza semana (lunes): borde grueso; wv = semana vigente. */
   const cl=fs.map((f,i)=>`${isoDow(f)===1&&i?" ws":""}${sv.includes(f)?" wv":""}`);
-  const tab=`<table style="width:${pw+nw+W*fs.length}px;--dw:${W}px;--pw:${pw}px">${colsTabla([pw,nw,...fs.map(()=>W)])}`;
-  const cab=pto=>`<thead><tr>${pto?'<th class="pt">Punto</th><th class="nm">Nombre</th>':'<th class="nm nbk" colspan="2">Nombre</th>'}${fs.map((f,i)=>`<th class="vd${cl[i]}${f===HOY_ISO?" sel hoy":""}">${DS[(isoDow(f)+6)%7]} <b>${i+1}</b></th>`).join("")}</tr></thead>`;
+  const tab=w=>`<table style="width:${pw+nw+w*fs.length}px;--pw:${pw}px">${colsTabla([pw,nw,...fs.map(()=>w)])}`;
+  const cab=pto=>`<thead><tr>${pto?'<th class="pt">Punto</th><th class="nm">Nombre</th>':'<th class="nm nbk" colspan="2">Nombre</th>'}${fs.map((f,i)=>`<th class="vd${cl[i]}${f===HOY_ISO?" sel hoy":""}">${DS[(isoDow(f)+6)%7]}<b>${i+1}</b></th>`).join("")}</tr></thead>`;
   const filas=porZona(fr).map(({a,z})=>{const zr=z!==zp?`<tr class="zn" data-z="1"><th colspan="${2+fs.length}"><span>${esc(z)}</span></th></tr>`:"";zp=z;
     return zr+`<tr data-q="${llave(a)}"><td class="pt">${ptoSel(`data-pt="${a.id}"`,puntoDe(a,fr)||"",`Punto de ${nomT(a)}`)}</td><th class="nm">${nom2(a)}</th>${fs.map((f,i)=>celVis(a,i+1,f,0,cl[i])).join("")}</tr>`}).join("");
   const bks=AS.filter(a=>a.bk).map(a=>`<tr data-q="${llave(a)}"><th class="nm nbk" colspan="2">${nom2(a)}</th>${fs.map((f,i)=>celVis(a,i+1,f,1,cl[i])).join("")}</tr>`).join("");
@@ -440,8 +453,8 @@ function vVis(){
     <p class="mut">Toca el día en que visitaste el punto: la celda queda en verde. Toca otra vez para quitarlo. En las backup se ve el punto de cada día; se cambia en Marcas o en Reporte.</p>
     ${buscador()}
     <div class="wkn"><button data-mes="-1" aria-label="Mes anterior">${I.prev}</button><span class="wkl">${MESES[MES]} ${ANIO}</span><button data-mes="1" aria-label="Mes siguiente">${I.next}</button></div>
-    <div class="wk mk vk" tabindex="0" aria-label="Visitas del mes">${tab}${cab(1)}<tbody>${filas}</tbody></table></div>
-    ${bks?`<b class="sub">Backups</b><div class="wk mk vk" tabindex="0" aria-label="Visitas de las backup">${tab}${cab(0)}<tbody>${bks}</tbody></table></div>`:""}</div>`+nav("vis");
+    <div class="wk mk vk" tabindex="0" aria-label="Visitas del mes">${tab(W)}${cab(1)}<tbody>${filas}</tbody></table></div>
+    ${bks?`<b class="sub">Backups</b><div class="wk mk vk" tabindex="0" aria-label="Visitas de las backup">${tab(WB)}${cab(0)}<tbody>${bks}</tbody></table></div>`:""}</div>`+nav("vis");
 }
 
 /* ---------- Hoja: menú del nombre, horario y nuevo ingreso ---------- */
@@ -452,7 +465,7 @@ function formHoja(){
   if(HOJA.tipo==="ing")return `${XCL}<h2 class="h2">Nuevo ingreso</h2>
     <div class="campo"><label for="gn2">Nombre completo</label><input id="gn2" placeholder="Nombre y apellidos"></div>
     <div class="dos"><div class="campo"><label for="gf2">Fecha de ingreso</label><input id="gf2" type="date" value="${HOJA.fecha||HOY_ISO}"></div><div class="campo"><label for="gp2">Punto</label><select id="gp2">${optsPunto("")}</select></div></div>
-    <div class="campo"><span class="et">Hora de entrada (sale 9 horas después)</span>${selHora("gh",HOJA.he||"10:00")}</div>
+    <div class="campo"><span class="et">Hora de entrada (sale 9 horas después)</span>${selHora("gh",HOJA.he||"10:00","e")}</div>
     <label style="display:flex;gap:10px;align-items:center;margin:10px 0;font-weight:700"><input id="gb2" type="checkbox" style="width:22px;height:22px"> Es backup <i class="bkc">BK</i></label>
     ${btn("guardaring")}`;
   /* Feriados del mes: calendario; cada día se marca o desmarca al tocarlo. */
@@ -462,7 +475,7 @@ function formHoja(){
   /* Horario: solo entrada y salida (desde hoy; una backup, desde la fecha de la semana vista). */
   if(HOJA.tipo==="hor"){const f=HOJA.f,bk=!!a.bk,h=horasDe(a,bk?f:HOY_ISO);
     return `${XCL}<h2 class="h2">${nomT(a)}</h2><p class="mut">Horario ${bk?"desde el "+fdd(f):"desde hoy"}</p>
-    <div class="dos" style="margin-top:10px"><div class="mini">Entrada${selHora(bk?`hd:e:${a.id}:${f}`:`he:${a.id}`,h.e)}</div><div class="mini">Salida${selHora(bk?`hd:s:${a.id}:${f}`:`hs:${a.id}`,h.s)}</div></div>`}
+    <div class="dos" style="margin-top:10px"><div class="mini">Entrada${selHora(bk?`hd:e:${a.id}:${f}`:`he:${a.id}`,h.e,"e")}</div><div class="mini">Salida${selHora(bk?`hd:s:${a.id}:${f}`:`hs:${a.id}`,h.s,"s")}</div></div>`}
   /* Menú del nombre: backup, corregir nombre y baja. */
   return `${XCL}<h2 class="h2">${nomT(a)}${a.bk?'<i class="bkc">BK</i>':""}</h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" data-act="tbk">${a.bk?"Quitar de backup":"Pasar a backup"}</button><button class="btn" data-rename="${a.id}">Corregir nombre</button><button class="rojo" data-act="verbaja">${TRASH}Baja</button></div>
@@ -476,7 +489,7 @@ function pintarHoja(){
 /* ---------- Desplegable del día: se abre pegado a la celda (hacia arriba si cabe). Cada opción se aplica y guarda al momento. ---------- */
 let POP=null;
 const popHTML=()=>{const{id,f}=POP,m=(DATOS.marcas[f]&&DATOS.marcas[f][id])||{},e=DATOS.est[f]&&DATOS.est[f][id],c=AX[id].estatus[Number(f.slice(8))];
-  return `<div class="pph">${DS[(isoDow(f)+6)%7]} ${Number(f.slice(8))}<button class="ppx" data-ppx aria-label="Cerrar" title="Cerrar">✕</button></div><div class="ppl">Entrada</div>${selHora("pe",m.e||"")}<div class="ppl">Salida</div>${selHora("ps",m.s||"")}
+  return `<div class="pph">${DS[(isoDow(f)+6)%7]} ${Number(f.slice(8))}<button class="ppx" data-ppx aria-label="Cerrar" title="Cerrar">✕</button></div><div class="ppl">Entrada</div>${selHora("pe",m.e||"","e")}<div class="ppl">Salida</div>${selHora("ps",m.s||"","s")}
     <div class="ppo">${[2,3,4,5].map(k=>{const b=`<button class="s${k}" data-pst="${k}" aria-pressed="${c===k}">${k} ${ESTATUS[k]}</button>`;if(k!==3&&k!==5)return b;
       /* Incapacidad y Vacaciones: fechas Del y Hasta dentro de su color. */
       const r=POP.rg&&POP.rg.k===k?POP.rg:{d1:f,d2:f};
@@ -513,7 +526,11 @@ async function bajarSemana(){
     dias:dias.map((d,i)=>`${DS[i]} ${nm(d)}`),
     filas:porZona(fr).map(({a,z})=>({...fila(a),zona:z,punto:ptoSem(a,sem,fr)})),
     fer:dias.map(d=>d>=1&&d<=DIAS_MES&&FERIADOS.includes(d)),
-    bk:AS.filter(a=>a.bk).map(a=>({...fila(a),puntos:dias.map((d,i)=>d>=1&&d<=DIAS_MES?puntoDe(a,sem[i])||"":"")}))};
+    bk:AS.filter(a=>a.bk).map(a=>({...fila(a),puntos:dias.map((d,i)=>d>=1&&d<=DIAS_MES?puntoDe(a,sem[i])||"":"")})),
+    /* Debajo de las tablas: las tardías y salidas anticipadas de la semana con su comentario. */
+    avisos:avisosDias([...porZona(fr).map(x=>x.a),...AS.filter(a=>a.bk)],dias),
+    /* Y los cambios de horario, punto o libre que empiezan en esta semana (ya no van al Reporte del mes). */
+    cambios:cambiosLista(sem[0],sem[6])};
   try{
     const r=await fetch("/api/excel",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(cuerpo)});
     if(!r.ok)throw new Error();

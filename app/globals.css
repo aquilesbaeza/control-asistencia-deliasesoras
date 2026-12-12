@@ -212,6 +212,7 @@ button.chip{border:0;cursor:pointer;font-weight:800}
 .campo .h3{display:flex;width:100%}.campo .h3 select{font-size:18px!important;padding:12px 4px!important;min-height:56px!important;border-radius:14px}
 .h3 select{appearance:none;-webkit-appearance:none;text-align:center;text-align-last:center;padding-inline:0!important}
 .h3 i{font-style:normal;font-weight:800}
+.hrara{display:block;font-size:10.5px;font-weight:600;color:#7D878C;margin-top:2px}
 
 /* Notas del Reporte: fila que abre/cierra + check aparte; etiqueta de origen */
 .sh2{display:flex;align-items:center;gap:10px;padding-right:14px}.sh2 .sh{flex:1;width:auto;min-width:0;padding-right:0}
@@ -284,10 +285,18 @@ button.chip{border:0;cursor:pointer;font-weight:800}
 .vp span{white-space:nowrap}
 .vp select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .pt .vp{justify-content:flex-start;text-align:left;color:#57585A}
-/* Visitas: mismo diseño que Marcas, con días en celdas cuadradas (--dw = ancho del punto más largo en 2 líneas) */
+/* Visitas: mismo diseño que Marcas, compacto (días angostos; en Backups el ancho del punto más largo en 2 líneas) */
 .wk.vk{width:fit-content;max-width:100%;min-height:0}
 .wk.mk.vk td.vd,.wk.mk.vk th.vd{min-width:0}
-.wk.mk.vk td.vd{height:var(--dw);padding:0;cursor:pointer;user-select:none;vertical-align:middle}
+.wk.mk.vk td.vd{height:32px;padding:0;cursor:pointer;user-select:none;vertical-align:middle}
+/* Visitas compacta: filas de ~32 px, encabezado de 2 renglones chicos, punto (9 px) y nombre (9.5 px) en 2 líneas */
+.wk.mk.vk th,.wk.mk.vk td{padding:1px 2px;line-height:1.15}
+.wk.mk.vk thead th{height:30px;padding:1px;font-size:9.5px;line-height:1.1}
+.wk.mk.vk thead th.vd b{display:block;font-size:11px}
+.wk.mk.vk tbody th.nm{font-size:9.5px;font-weight:600;padding:2px 4px}
+.wk.mk.vk td.pt{padding:1px 4px}
+.wk.mk.vk .vp{min-height:28px}
+.wk.mk.vk tr.zn th{font-size:11px;padding:3px 0}
 .wk.mk.vk td.visto{background:#92D050}
 .wk.vk td.vd .vt{display:block;font:500 9px/1.2 var(--f);color:#1D2326;white-space:nowrap}
 .wk.mk.vk td.vd.dom:not(.visto){background:#C9CACC}
