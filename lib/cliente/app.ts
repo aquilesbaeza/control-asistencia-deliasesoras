@@ -39,15 +39,40 @@ const histEn=(arr,f)=>{let r=null;if(arr)for(const x of arr)if(x.d<=f)r=x;return
 const libreDe=(a,f)=>{const h=histEn(a.lh,f);return h?h.w:a.libre};
 /* Toda la planilla hace jornadas de 9 horas: la salida es la entrada + 9. */
 const mas9=e=>{const[H,M]=e.split(":").map(Number);return `${String((H+9)%24).padStart(2,"0")}:${String(M).padStart(2,"0")}`};
-const horasDe=(a,f)=>{const h=histEn(a.hh,f);return h?{e:h.e,s:h.s}:{e:a.hent,s:a.hsal||mas9(a.hent)}};
+/* Horario de la semana de f: el último cambio semanal (hh, con fecha de lunes) que empieza en o antes de f.
+   Una asesora nueva queda sin horario ("") hasta que Nuria lo pone: entonces no se evalúan tardías ni salidas. */
+const horSem=(a,f)=>{const h=histEn(a.hh,f);return h?{e:h.e||"",s:h.s||""}:{e:a.hent||"",s:a.hsal||(a.hent?mas9(a.hent):"")}};
+/* Horario de un día: el especial de ese día (hx) si lo hay; si no, el de su semana. */
+const horasDe=(a,f)=>{const x=a.hx&&a.hx[f];return x?{e:x.e||"",s:x.s||""}:horSem(a,f)};
+/* Horario especial solo de un día: no pasa a otros días ni semanas. */
+const quitarEspecial=(a,f)=>{if(a.hx){delete a.hx[f];if(!Object.keys(a.hx).length)delete a.hx}};
+/* Pone entrada y salida especiales de un día; lo que no venga se toma del horario de su semana. */
+const ponerHorasEspecial=(a,f,e,s)=>{const w=horSem(a,f);(a.hx??={})[f]={e:e||w.e,s:s||w.s}};
 const libreAuto=(a,f)=>isoDow(f)===libreDe(a,f)&&(!a.ingreso||f>=a.ingreso);
-const cambiarHorario=(a,k,v)=>{a.hh??=[{d:"0000-00-00",e:a.hent,s:a.hsal||mas9(a.hent)}];let u=a.hh[a.hh.length-1];if(u.d!==HOY_ISO){u={...u,d:HOY_ISO};a.hh.push(u)}u[k]=v;if(k==="e")u.s=mas9(v);const n=a.hh.length;if(n>=2&&a.hh[n-1].e===a.hh[n-2].e&&a.hh[n-1].s===a.hh[n-2].s)a.hh.pop();const z=a.hh[a.hh.length-1];a.hent=z.e;a.hsal=z.s;if(a.hh.length===1)delete a.hh};
-/* Horario de una backup desde un día: se mantiene en los siguientes hasta el próximo cambio. */
-const cambiarHorarioDesde=(a,f,k,v)=>{a.hh??=[{d:"0000-00-00",e:a.hent,s:a.hsal||mas9(a.hent)}];let u=a.hh.find(x=>x.d===f);if(!u){u={...histEn(a.hh,f),d:f};a.hh.push(u);a.hh.sort((x,y)=>x.d<y.d?-1:1)}u[k]=v;if(k==="e")u.s=mas9(v);const o=[];a.hh.forEach(x=>{const p=o[o.length-1];if(!p||p.e!==x.e||p.s!==x.s)o.push(x)});const z=histEn(o,HOY_ISO)||o[0];a.hent=z.e;a.hsal=z.s;if(o.length>1)a.hh=o;else delete a.hh};
+/* Horario semanal: f es el lunes de la semana vista; vale toda esa semana y las siguientes hasta el próximo cambio ya guardado.
+   Si ya hay un cambio esa semana se reemplaza; si queda igual al anterior, se quita. hent/hsal = el vigente hoy. */
+const cambiarHorarioDesde=(a,f,k,v)=>{a.hh??=[{d:"0000-00-00",e:a.hent||"",s:a.hsal||(a.hent?mas9(a.hent):"")}];let u=a.hh.find(x=>x.d===f);if(!u){u={...histEn(a.hh,f),d:f};a.hh.push(u);a.hh.sort((x,y)=>x.d<y.d?-1:1)}u[k]=v;if(k==="e")u.s=mas9(v);const o=[];a.hh.forEach(x=>{const p=o[o.length-1];if(!p||p.e!==x.e||p.s!==x.s)o.push(x)});const z=histEn(o,HOY_ISO)||o[0];a.hent=z.e;a.hsal=z.s;if(o.length>1)a.hh=o;else delete a.hh};
+/* Una sola vez: el historial de horario por día pasa a semanal.
+   Fijas: cada cambio vale desde el lunes de su semana (si hay dos en la misma semana, gana el último), salvo los días ya marcados antes del cambio.
+   Backups: horario de la semana = el vigente hoy; los días ya marcados que tenían otro horario quedan como especiales de ese día. */
+const migrarHorarioSemanal=ax=>{const dias=Object.keys(DATOS.marcas||{}).sort();ax.forEach(a=>{if(!a.hh||!a.hh.length)return;
+  const antes={};dias.forEach(f=>{const m=DATOS.marcas[f]&&DATOS.marcas[f][a.id];if((m&&(m.e||m.s))||(DATOS.est&&DATOS.est[f]&&DATOS.est[f][a.id]!=null))antes[f]=horSem(a,f)});
+  const viejo=a.hh.slice();
+  const lun=d=>d==="0000-00-00"?d:semanaIso(d)[0],por={};
+  const fuente=a.bk?[{...(histEn(a.hh,HOY_ISO)||a.hh[0]),d:"0000-00-00"},...a.hh.filter(x=>x.d>HOY_ISO)]:a.hh;
+  fuente.forEach(x=>{const d=lun(x.d);por[d]={d,e:x.e||"",s:x.s||""}});
+  const o=[];Object.values(por).sort((x,y)=>x.d<y.d?-1:1).forEach(x=>{const q=o[o.length-1];if(!q||q.e!==x.e||q.s!==x.s)o.push(x)});
+  if(o[0].d!=="0000-00-00")o[0]={...o[0],d:"0000-00-00"};
+  const z=histEn(o,HOY_ISO)||o[0];a.hent=z.e;a.hsal=z.s;if(o.length>1)a.hh=o;else delete a.hh;
+  const guarda=(f,h)=>{const n=horasDe(a,f);if(n.e!==h.e||n.s!==h.s)(a.hx??={})[f]={e:h.e,s:h.s}};
+  if(a.bk)Object.entries(antes).forEach(([f,h])=>guarda(f,h));
+  /* Fijas: los días ya marcados de esa semana antes del cambio conservan su horario anterior (especial de ese día).
+     El cambio fechado el 11/12 la usuaria confirmó que empezó el jueves 10/12. */
+  else viejo.forEach(x=>{if(x.d==="0000-00-00")return;const L=lun(x.d),C=x.d==="2026-12-11"?"2026-12-10":x.d;Object.entries(antes).forEach(([f,h])=>{if(f>=L&&f<C)guarda(f,h)})})})};
 const semanaIso=f=>{const d=new Date(f+"T00:00:00Z"),w=d.getUTCDay(),l=d.getTime()-(w===0?6:w-1)*864e5;return [...Array(7)].map((_,i)=>new Date(l+i*864e5).toISOString().slice(0,10))};
 const tieneMarca=(id,f)=>{const m=DATOS.marcas[f]&&DATOS.marcas[f][id];return !!(m&&(m.e||m.s))};
 const rangoIso=(f1,f2)=>{const r=[];let t=new Date(f1+"T00:00:00Z"),e=new Date(f2+"T00:00:00Z");for(let n=0;t<=e&&n<62;n++){r.push(t.toISOString().slice(0,10));t=new Date(t.getTime()+864e5)}return r};
-const agregarIngreso=(n,p,f,bk,he)=>{n=n.toUpperCase();const d=Number(f.slice(8)),nid=DATOS.asesoras.length;INGRESOS.push({n:n+(bk?" BK":""),d,p,id:nid});DATOS.asesoras.push({id:nid,nombre:n,punto:p,punto0:p,hent:he||"10:00",hsal:mas9(he||"10:00"),libre:2,ingreso:f,...(bk?{bk:true}:{})});reconstruir()};
+const agregarIngreso=(n,p,f,bk,he)=>{n=n.toUpperCase();const d=Number(f.slice(8)),nid=DATOS.asesoras.length;INGRESOS.push({n:n+(bk?" BK":""),d,p,id:nid});DATOS.asesoras.push({id:nid,nombre:n,punto:p,punto0:p,hent:he||"",hsal:he?mas9(he):"",libre:2,ingreso:f,...(bk?{bk:true}:{})});reconstruir()};
 /* Las backup tienen un punto independiente por día (DATOS.ptoDia[fecha][id]); sin asignar = sin punto. Las fijas siguen su historial. */
 const puntoDe=(a,f)=>{if(a.bk)return (DATOS.ptoDia&&DATOS.ptoDia[f]&&DATOS.ptoDia[f][a.id])||"";const h=histEn(a.ph,f);return h?h.p:a.punto};
 const setPtoDia=(a,f,p)=>{const o=(DATOS.ptoDia[f]??={});if(p)o[a.id]=p;else delete o[a.id]};
@@ -72,7 +97,11 @@ const libreResuelto=(a,f)=>semanaIso(f).some(x=>x!==f&&DATOS.est[x]&&DATOS.est[x
 const cambiosLista=(f1,f2)=>{const r=[],dd=d=>`${Number(d.slice(8))}/${Number(d.slice(5,7))}`;AS.forEach(a=>{
   (a.bk?[]:a.ph||[]).forEach((x,i)=>{if(i&&x.d>=f1&&x.d<=f2)r.push(`Punto – ${nomX(a)}: ${deA(a.ph[i-1].p,x.p)} desde el ${dd(x.d)}`)});
   (a.lh||[]).forEach((x,i)=>{if(i&&x.d>=f1&&x.d<=f2)r.push(`Libre – ${nomX(a)}: de ${SEMLARGO[a.lh[i-1].w]} a ${SEMLARGO[x.w]} desde el ${dd(x.d)}`)});
-  (a.hh||[]).forEach((x,i)=>{if(i&&x.d>=f1&&x.d<=f2){const q=a.hh[i-1],t=[];if(q.e!==x.e)t.push(`entrada ${ampm(q.e)} a ${ampm(x.e)}`);if(q.s!==x.s)t.push(`salida ${ampm(q.s)} a ${ampm(x.s)}`);if(t.length)r.push(`Horario – ${nomX(a)}: ${t.join(", ")} desde el ${dd(x.d)}`)}})});return r};
+  (a.hh||[]).forEach((x,i)=>{if(i&&x.d>=f1&&x.d<=f2){const q=a.hh[i-1],t=[],hd=[x.e?ampm(x.e):"",x.s?ampm(x.s):""].filter(Boolean).join(" a ");
+    /* Primera vez que se define: solo lo definido, sin "—". */
+    if((!q.e||!q.s)&&hd)t.push(`queda definido ${hd}`);else{if(q.e!==x.e)t.push(`entrada ${ampm(q.e)} a ${ampm(x.e)}`);if(q.s!==x.s)t.push(`salida ${ampm(q.s)} a ${ampm(x.s)}`)}if(t.length)r.push(`Horario – ${nomX(a)}: ${t.join(", ")} desde el ${dd(x.d)}`)}});
+  /* Días especiales: solo de las fijas (las backup cambian casi a diario y llenarían la lista). */
+  if(!a.bk)Object.keys(a.hx||{}).sort().forEach(f=>{if(f>=f1&&f<=f2){const x=a.hx[f];r.push(`Horario – ${nomX(a)}: especial solo el ${dd(f)}, de ${ampm(x.e)} a ${ampm(x.s)}`)}})});return r};
 const darBaja=(id,f,m)=>{BAJAS.push({id,n:AX[id].nombre,p:AX[id].punto,d:Number(f.slice(8)),m});AX[id].baja=f;reconstruir()};
 
 /* Lista oficial (9 dic 2026): orden, ortografía de puntos y nombres, y dos puntos corregidos. */
@@ -132,6 +161,7 @@ function reconstruir(){
   /* Quita de los comentarios del mes los avisos automáticos que quedaron guardados (cambios de horario, punto o libre, tardías, salidas). */
   if(!DATOS.mig9){const auto=/^(Horario|Punto|Libre) – |^Falta la salida de |^Llegó tarde: |^Salida anticipada[: –]/;const fl=x=>{if(x)for(let i=x.length-1;i>=0;i--)if(auto.test(String(x[i])))x.splice(i,1)};Object.values(DATOS.notas).forEach(m=>{fl(m.coms);fl(m.ocultos)});DATOS.mig9=1}
   /* Las backup pasan a punto por día: cada cambio con fecha real queda solo en esa fecha. */
+  if(!DATOS.mig10){migrarHorarioSemanal(AX);DATOS.mig10=1}
   if(!DATOS.mig8){AX.forEach(a=>{if(a.bk)(a.ph||[]).forEach(x=>{if(x.d!=="0000-00-00"&&x.p)(DATOS.ptoDia[x.d]??={})[a.id]=x.p})});DATOS.mig8=1}
   const pos=a=>a.orden??a.id;
   const r0={};AX.forEach(a=>{const k=a.punto||"#"+a.id;if(r0[k]==null||pos(a)<r0[k])r0[k]=pos(a)});
@@ -168,6 +198,8 @@ const anchoTxt=(xs,font)=>{const c=(anchoTxt.c??=document.createElement("canvas"
 const anchoPto=()=>anchoTxt(PUNTOS,"500 9px")+8;
 /* Columnas fijas Punto y Nombre lo más angostas posible (up = nombres en mayúscula, como en Reporte). */
 const anchos=up=>({pw:anchoPto()+4,nw:Math.min(up&&innerWidth<600?124:150,anchoTxt(AS.map(a=>up?a.nombre:tit(a.nombre)),up?"600 10px":"700 11px")+14)});
+/* Horario especial: asesoras (SP) y días (SD, fecha ISO) elegidos con las casillas; se aplica a cada combinación. */
+const SP=new Set(),SD=new Set();
 let SEL=HOY_ISO===iso(ANIO,MES,hoyD.getDate())?hoyD.getDate():1, ACSEL={}, EJ={};
 const hh=m=>`${String(Math.floor(m/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`;
 
@@ -206,8 +238,8 @@ const mins=h=>{const[H,M]=h.split(":").map(Number);return H*60+M};
 /* Las únicas dos reglas de rojo (Marcas y Excel de la semana):
    tardía = entrada más de 10 minutos después de su hora de entrada (10:00 → rojo desde 10:11);
    salida anticipada = salida antes de su hora de salida (sin margen), siempre que sea después de la entrada. */
-const tarde=(a,e,f)=>mins(e)>mins(horasDe(a,f||HOY_ISO).e)+10;
-const salioAntes=(a,m,f)=>!!(m&&m.s&&mins(m.s)<mins(horasDe(a,f).s)&&(!m.e||mins(m.s)>mins(m.e)));
+const tarde=(a,e,f)=>{const h=horasDe(a,f||HOY_ISO).e;return !!(h&&e&&mins(e)>mins(h)+10)};
+const salioAntes=(a,m,f)=>{const h=horasDe(a,f).s;return !!(h&&m&&m.s&&mins(m.s)<mins(h)&&(!m.e||mins(m.s)>mins(m.e)))};
 /* Tardía y salida anticipada de una marca, con su comentario. */
 const avisosMarca=(a,m,f)=>{const h=horasDe(a,f),r=[];if(!m)return r;
   if(m.e&&tarde(a,m.e,f))r.push(`Llegó tarde: entró a las ${ampm(m.e)} y su horario es a las ${ampm(h.e)}`);
@@ -216,7 +248,7 @@ const avisosMarca=(a,m,f)=>{const h=horasDe(a,f),r=[];if(!m)return r;
 /* Tardías y salidas anticipadas de los días dados (del mes visto), en el orden de la lista. Solo van al Excel de la semana, no al del mes. */
 const avisosDias=(lista,dias)=>{const r=[];lista.forEach(a=>dias.forEach(d=>{if(d<1||d>DIAS_MES)return;avisosMarca(a,a.marcas[d],iso(ANIO,MES,d)).forEach(t=>r.push([tit(a.nombre)+(a.bk?" BK":""),`${DS[(dow(d)+6)%7]} ${fd(d)}`,t]))}));return r};
 const listaMotor=()=>AS.map(a=>({id:String(a.id),nombre:a.nombre.replace(/^BK\s+/i,"").replace(/\s+BK$/i,""),punto:a.punto}));
-const ctxMotor=()=>{const m={},h={};AS.forEach(a=>{const x=DATOS.marcas[FECHA_CAP]&&DATOS.marcas[FECHA_CAP][a.id];if(x)m[a.id]={entrada:x.e,salida:x.s};else if([3,4,5].includes(estDia(a,FECHA_CAP)))m[a.id]={entrada:"00:00",salida:"00:00"};h[a.id]={entrada:horasDe(a,FECHA_CAP).e}});return{fecha:FECHA_CAP,marcasHoy:m,horarios:h}};
+const ctxMotor=()=>{const m={},h={};AS.forEach(a=>{const x=DATOS.marcas[FECHA_CAP]&&DATOS.marcas[FECHA_CAP][a.id];if(x)m[a.id]={entrada:x.e,salida:x.s};else if([3,4,5].includes(estDia(a,FECHA_CAP)))m[a.id]={entrada:"00:00",salida:"00:00"};const he=horasDe(a,FECHA_CAP).e;if(he)h[a.id]={entrada:he}});return{fecha:FECHA_CAP,marcasHoy:m,horarios:h}};
 const fdd=f=>`${Number(f.slice(8))}/${Number(f.slice(5,7))}`;
 
 function vLeyendo(){
@@ -354,7 +386,7 @@ const SECS=()=>[
   ["incap","Incapacidades","FFE24A",["Punto","Nombre","Del","Hasta"],tramos(3)],
   ["ing","Ingresos","CFE8C4",["Punto","Nombre","Fecha de ingreso"],INGRESOS.map(x=>[x.p||(AX[x.id]&&puntoDe(AX[x.id],iso(ANIO,MES,x.d)))||"",x.n,fd(x.d)])],
   ["baja","Bajas","C9CACC",["Punto","Nombre","Fecha","Motivo"],BAJAS.map(b=>[b.p||"",b.n,fd(b.d),b.m||""])],
-  ["feri","Feriado: laboraron","DCD0F5",["Punto","Nombre","Feriado","Marcas"],FERIADOS.flatMap(d=>laboraron(d).map(a=>{const m=a.marcas[d];return [puntoDe(a,iso(ANIO,MES,d))||"",a.nombre,fd(d),m?`${m.e?ampm(m.e):"—"} – ${m.s?ampm(m.s):"—"}`:"Asistencia"]}))],
+  ["feri","Feriado: laboraron","DCD0F5",["Punto","Nombre","Feriado","Marcas"],FERIADOS.flatMap(d=>laboraron(d).map(a=>{const m=a.marcas[d];return [puntoDe(a,iso(ANIO,MES,d))||"",a.nombre,fd(d),m?`${m.e?hcorta(m.e):"—"} – ${m.s?hcorta(m.s):"—"}`:"Asistencia"]}))],
   ["com","Comentarios","E3ECEF",["Comentario"],[...comAuto(),...COMS].map(t=>[t])]];
 const del=(t,i)=>`<button class="x" data-del="${t}:${i}" aria-label="Quitar">✕</button>`;
 const wkNav=(l0)=>{const ini=Math.max(l0,1),fin=Math.min(l0+6,DIAS_MES);return `<div class="wkn"><button data-wk="-7" aria-label="Semana anterior">${I.prev}</button><button class="wkl" data-datebtn>${ini}–${fin} ${MESES[MES].slice(0,3).toLowerCase()}</button><input type="date" class="dj" data-jump tabindex="-1" aria-hidden="true" value="${ANIO}-${String(MES+1).padStart(2,"0")}-${String(SEL).padStart(2,"0")}"><button data-wk="7" aria-label="Semana siguiente">${I.next}</button></div>`};
@@ -403,34 +435,46 @@ const esFer=d=>d>=1&&d<=DIAS_MES&&FERIADOS.includes(d);
 /* Celdas de un día: el fondo es el estatus; tardía o salida anticipada solo pintan el texto. */
 function celda(a,d){
   if(d<1||d>DIAS_MES)return `<td class="fuera" colspan="2"></td>`;
-  const m=a.marcas[d], c=a.estatus[d], at=`data-cel="${a.id}:${d}"`, f=iso(ANIO,MES,d);
+  const m=a.marcas[d], c=a.estatus[d], f=iso(ANIO,MES,d), at=`data-cel="${a.id}:${d}"${a.hx&&a.hx[f]?' data-esp-dia="1" title="Horario especial este día"':""}`;
   if(m){const bg=`style="background:var(--s${c||1})"`;return `<td ${at} ${bg} class="${m.e&&tarde(a,m.e,f)?"tarde":""}">${m.e?hcorta(m.e):"—"}</td><td ${at} ${bg} class="${salioAntes(a,m,f)?"tarde":""}">${m.s?hcorta(m.s):"—"}</td>`}
   if(c)return `<td ${at} colspan="2" class="st" style="background:var(--s${c})">${{1:"Asistencia",2:"Ausencia",3:"Incapac.",4:"Libre",5:"Vacac."}[c]}</td>`;
   const v=d<=HOY&&!(DATOS.est[f]&&DATOS.est[f][a.id]===0)?"—":"";const k=esFer(d)?"vac fe":"vac";return `<td ${at} class="${k}">${v}</td><td ${at} class="${k}">${v}</td>`;
 }
 /* Alta manual en la tabla: lo escrito se guarda aquí para que un repintado no lo borre. */
-let NI={p:{n:"",p:"",e:"10:00"},b:{n:"",e:"10:00"}};
-const HORAS=[...Array(19)].map((_,i)=>hh(300+i*30));
+let NI={p:{n:"",p:""},b:{n:""}};
 /* Fila de nuevo ingreso: k="p" tabla principal (nombre, punto, horario); k="b" Backups (nombre y horario; el punto va por día). */
-const filaNueva=k=>{const x=NI[k];return `<tr class="ni">${k==="p"?`<td class="pt"><select class="psel" data-ni="p:p" data-v="${esc(x.p)}" aria-label="Punto">${optsPunto(x.p)}</select></td>`:""}<th class="nm${k==="b"?' nbk" colspan="2':""}"><input data-ni="${k}:n" placeholder="Nuevo ingreso" aria-label="Nuevo ingreso: nombre completo" autocomplete="off" value="${esc(x.n)}"><button class="btn" data-act="addni" data-k="${k}">Agregar</button></th><td class="hr"><select class="psel" data-ni="${k}:e" aria-label="Entrada">${HORAS.map(h=>`<option value="${h}" ${h===x.e?"selected":""}>${ampm(h).replace(" a. m."," AM").replace(" p. m."," PM")}</option>`).join("")}</select></td><td class="hr">${hcorta(mas9(x.e))}</td><td colspan="14"></td></tr>`};
-const horario=(a,fr,rs)=>{const h=horasDe(a,fr);return `<td class="hr" data-hor="${a.id}"${rs}>${hcorta(h.e)}</td><td class="hr" data-hor="${a.id}"${rs}>${hcorta(h.s)}</td>`};
+const filaNueva=k=>{const x=NI[k];return `<tr class="ni">${k==="p"?`<td class="pt"><select class="psel" data-ni="p:p" data-v="${esc(x.p)}" aria-label="Punto">${optsPunto(x.p)}</select></td>`:""}<th class="nm${k==="b"?' nbk" colspan="2':""}"><input data-ni="${k}:n" placeholder="Nuevo ingreso" aria-label="Nuevo ingreso: nombre completo" autocomplete="off" value="${esc(x.n)}"><button class="btn" data-act="addni" data-k="${k}">Agregar</button></th><td class="hr">—</td><td class="hr">—</td><td colspan="14"></td></tr>`};
+const horario=(a,lu,rs)=>{const h=horSem(a,lu),c=x=>x?hcorta(x):"—";return `<td class="hr" data-hor="${a.id}"${rs}>${c(h.e)}</td><td class="hr" data-hor="${a.id}"${rs}>${c(h.s)}</td>`};
 /* Anchos fijos por columna: la tabla Backups queda del mismo ancho que la principal y los días alineados. */
 const colsTabla=ws=>`<colgroup>${ws.map(w=>`<col style="width:${w}px">`).join("")}</colgroup>`;
 /* Punto y Nombre fijos y angostos: en el celular (390 px) se ve también el día de hoy completo. */
 const tabMk=()=>{const{pw,nw}=anchos(),c=[pw,nw,56,56,...Array(14).fill(Math.max(46,Math.ceil(anchoPto()/2)))];return `<table style="min-width:${c.reduce((a,b)=>a+b)}px;--pw:${pw}px">${colsTabla(c)}`};
-const cabSem=(dias,pto)=>`<thead><tr>${pto?'<th class="pt" rowspan="2">Punto</th><th class="nm" rowspan="2">Nombre</th>':'<th class="nm nbk" colspan="2" rowspan="2">Nombre</th>'}<th colspan="2">Horario</th>${dias.map((d,i)=>`<th colspan="2" class="${d===SEL?"sel":""}${d===HOY?" hoy":""}${esFer(d)?" fe":""}" data-sel="${d>=1&&d<=DIAS_MES?d:""}">${DS[i]} <b>${new Date(Date.UTC(ANIO,MES,d)).getUTCDate()}</b></th>`).join("")}</tr><tr class="h2r">${"<th>Entrada</th><th>Salida</th>".repeat(8)}</tr></thead>`;
+const ckDia=f=>`<label class="ck" title="Elegir este día para horario especial"><input type="checkbox" data-cd="${f}"${SD.has(f)?" checked":""} aria-label="Elegir el día ${fdd(f)} para horario especial"></label>`;
+const ckAse=a=>`<label class="ck" title="Elegir para horario especial"><input type="checkbox" data-cp="${a.id}"${SP.has(a.id)?" checked":""} aria-label="Elegir a ${nomT(a)} para horario especial"></label>`;
+const cabSem=(dias,pto)=>`<thead><tr>${pto?'<th class="pt" rowspan="2">Punto</th><th class="nm" rowspan="2">Nombre</th>':'<th class="nm nbk" colspan="2" rowspan="2">Nombre</th>'}<th colspan="2">Horario</th>${dias.map((d,i)=>`<th colspan="2" class="${d===SEL?"sel":""}${d>=1&&d<=DIAS_MES&&SD.has(iso(ANIO,MES,d))?" seld":""}${d===HOY?" hoy":""}${esFer(d)?" fe":""}" data-sel="${d>=1&&d<=DIAS_MES?d:""}">${DS[i]} <b>${new Date(Date.UTC(ANIO,MES,d)).getUTCDate()}</b>${d>=1&&d<=DIAS_MES?ckDia(iso(ANIO,MES,d)):""}</th>`).join("")}</tr><tr class="h2r">${"<th>Entrada</th><th>Salida</th>".repeat(8)}</tr></thead>`;
+/* Combinaciones asesora × día elegidas (solo días de la semana vista). */
+const combos=()=>{const sem=semVista().sem,r=[];SP.forEach(id=>{const a=AX[id];if(a&&!a.oculta)[...SD].filter(f=>sem.includes(f)).sort().forEach(f=>r.push([a,f]))});return r};
+/* Cuadro naranja abajo: aparece al elegir asesora(s) y día(s). */
+const panelEsp=sem=>{const ds=[...SD].filter(f=>sem.includes(f)).sort(),ps=[...SP].map(i=>AX[i]).filter(a=>a&&!a.oculta);if(!ds.length&&!ps.length)return"";
+  const x=`<button class="btn xcl" data-act="cerraresp" aria-label="Cerrar y quitar las casillas" title="Cerrar">✕</button>`;
+  if(!ds.length||!ps.length)return `<div class="hesp" role="region" aria-label="Horario especial">${x}<b>Horario especial</b><p>${ps.length?"Ahora marca el o los <b>días</b> (casilla junto al día).":"Ahora marca la o las <b>asesoras</b> (casilla junto al nombre)."}</p></div>`;
+  const c=combos(),h=horasDe(c[0][0],c[0][1]),dt=f=>`${DS[(isoDow(f)+6)%7]} ${Number(f.slice(8))}`;
+  return `<div class="hesp" role="region" aria-label="Horario especial">${x}<b>Horario especial</b><p><b>${ps.map(a=>esc(tit(a.nombre).split(" ")[0])).join(", ")}</b> · <b>${ds.map(dt).join(", ")}</b><br>Solo esos días de esas asesoras.</p>
+    <div class="hesf"><div class="mini">Entrada${selHora("xe",h.e,"e")}</div><div class="mini">Salida${selHora("xs",h.s,"s")}</div></div>
+    <button class="btn" data-act="quitaresp">Quitar horario especial</button></div>`};
 function vBit(){
-  const {sem,l0,dias,fr}=semVista();let zp=null;
+  const {sem,l0,dias,fr}=semVista(),fsel=sem[0];let zp=null;
   const filas=porZona(fr).map(({a,z})=>{const zr=z!==zp?`<tr class="zn" data-z="1"><th colspan="18"><span>${esc(z)}</span></th></tr>`:"";zp=z;
-    return zr+`<tr data-q="${llave(a)}"><td class="pt">${ptoSel(`data-pt="${a.id}"`,puntoDe(a,fr)||"",`Punto de ${nomT(a)}`)}${puntosEn(a,sem[0],sem[6]).length>1?`<small>${esc(ptoSem(a,sem,fr))}</small>`:""}</td><th class="nm" data-nm="${a.id}">${nom2(a)}</th>${horario(a,fr,"")}${dias.map(d=>celda(a,d)).join("")}</tr>`}).join("");
+    return zr+`<tr data-q="${llave(a)}"><td class="pt">${ptoSel(`data-pt="${a.id}"`,puntoDe(a,fr)||"",`Punto de ${nomT(a)}`)}${puntosEn(a,sem[0],sem[6]).length>1?`<small>${esc(ptoSem(a,sem,fr))}</small>`:""}</td><th class="nm${SP.has(a.id)?" selp":""}" data-nm="${a.id}">${ckAse(a)}${nom2(a)}</th>${horario(a,fsel,"")}${dias.map(d=>celda(a,d)).join("")}</tr>`}).join("");
   const bks=AS.filter(a=>a.bk).map(a=>{const q=`data-q="${llave(a)}"`;
-    return `<tr ${q}><th class="nm nbk" colspan="2" rowspan="2" data-nm="${a.id}">${nom2(a)}</th>${horario(a,fr,' rowspan="2"')}${dias.map((d,i)=>d<1||d>DIAS_MES?'<td class="fuera" colspan="2"></td>':`<td colspan="2" class="bp">${ptoSel(`data-pdd="${a.id}:${sem[i]}"`,puntoDe(a,sem[i])||"",`Punto del día ${d}`)}</td>`).join("")}</tr><tr ${q}>${dias.map(d=>celda(a,d)).join("")}</tr>`}).join("");
+    return `<tr ${q}><th class="nm nbk${SP.has(a.id)?" selp":""}" colspan="2" rowspan="2" data-nm="${a.id}">${ckAse(a)}${nom2(a)}</th>${horario(a,fsel,' rowspan="2"')}${dias.map((d,i)=>d<1||d>DIAS_MES?'<td class="fuera" colspan="2"></td>':`<td colspan="2" class="bp">${ptoSel(`data-pdd="${a.id}:${sem[i]}"`,puntoDe(a,sem[i])||"",`Punto del día ${d}`)}</td>`).join("")}</tr><tr ${q}>${dias.map(d=>celda(a,d)).join("")}</tr>`}).join("");
   return top("Marcas",`${SEMLARGO[hoyD.getDay()]} ${hoyD.getDate()} de ${MESES[hoyD.getMonth()].toLowerCase()} de ${hoyD.getFullYear()}`)+`<div class="scroll">
     <div style="display:flex;gap:8px;align-items:center"><button class="btn" data-act="leer" aria-label="Subir fotos">${I.cam}Subir</button><button class="btn" data-act="bajarsemana" aria-label="Exportar marcas de la semana a Excel" title="Exportar marcas de la semana a Excel">${I.xls}</button><button class="btn" data-act="feri" aria-label="Feriados del mes" title="Feriados del mes">${I.fer}</button>${buscador()}</div>
     <input id="archivos" type="file" accept="image/*" multiple hidden>
     ${wkNav(l0)}
     <div class="wk mk" tabindex="0" aria-label="Marcas de la semana">${tabMk()}${cabSem(dias,1)}<tbody>${filaNueva("p")}${filas}</tbody></table></div>
     <b class="sub">Backups</b><div class="wk mk" tabindex="0" aria-label="Backups de la semana">${tabMk()}${cabSem(dias,0)}<tbody>${filaNueva("b")}${bks}</tbody></table></div>
+    ${panelEsp(sem)}
   </div>`+nav("bit");
 }
 
@@ -465,17 +509,18 @@ function formHoja(){
   if(HOJA.tipo==="ing")return `${XCL}<h2 class="h2">Nuevo ingreso</h2>
     <div class="campo"><label for="gn2">Nombre completo</label><input id="gn2" placeholder="Nombre y apellidos"></div>
     <div class="dos"><div class="campo"><label for="gf2">Fecha de ingreso</label><input id="gf2" type="date" value="${HOJA.fecha||HOY_ISO}"></div><div class="campo"><label for="gp2">Punto</label><select id="gp2">${optsPunto("")}</select></div></div>
-    <div class="campo"><span class="et">Hora de entrada (sale 9 horas después)</span>${selHora("gh",HOJA.he||"10:00","e")}</div>
+    <p class="mut">El horario lo pones después en Marcas, en su columna Horario.</p>
     <label style="display:flex;gap:10px;align-items:center;margin:10px 0;font-weight:700"><input id="gb2" type="checkbox" style="width:22px;height:22px"> Es backup <i class="bkc">BK</i></label>
     ${btn("guardaring")}`;
   /* Feriados del mes: calendario; cada día se marca o desmarca al tocarlo. */
   if(HOJA.tipo==="fer")return `${XCL}<h2 class="h2">Feriados de ${MESES[MES].toLowerCase()}</h2><p class="mut">Toca el día feriado; tócalo otra vez si no lo es.</p>
     <div class="cg fcal">${DL.map(x=>`<span class="cdh">${x}</span>`).join("")}${"<span></span>".repeat((dow(1)+6)%7)}${[...Array(DIAS_MES)].map((_,i)=>`<button class="cd${FERIADOS.includes(i+1)?" fe":""}" data-fer="${i+1}" aria-pressed="${FERIADOS.includes(i+1)}">${i+1}</button>`).join("")}</div>`;
   const a=AX[HOJA.pre];
-  /* Horario: solo entrada y salida (desde hoy; una backup, desde la fecha de la semana vista). */
-  if(HOJA.tipo==="hor"){const f=HOJA.f,bk=!!a.bk,h=horasDe(a,bk?f:HOY_ISO);
-    return `${XCL}<h2 class="h2">${nomT(a)}</h2><p class="mut">Horario ${bk?"desde el "+fdd(f):"desde hoy"}</p>
-    <div class="dos" style="margin-top:10px"><div class="mini">Entrada${selHora(bk?`hd:e:${a.id}:${f}`:`he:${a.id}`,h.e,"e")}</div><div class="mini">Salida${selHora(bk?`hd:s:${a.id}:${f}`:`hs:${a.id}`,h.s,"s")}</div></div>`}
+  /* Horario de la semana: vale toda la semana vista (lunes a domingo) y las siguientes hasta el próximo cambio. */
+  if(HOJA.tipo==="hor"){const f=HOJA.f,h=horSem(a,f),sem=semanaIso(f),sg=(a.hh||[]).find(x=>x.d>f),dm=x=>x.slice(5,7)===sem[0].slice(5,7)?String(Number(x.slice(8))):fdd(x);
+    return `${XCL}<h2 class="h2">${nomT(a)}</h2><p class="mut"><b>Toda la semana del ${dm(sem[0])} al ${dm(sem[6])}${sem[6].slice(5,7)!==sem[0].slice(5,7)?"":" de "+MESES[Number(sem[0].slice(5,7))-1].toLowerCase()}</b> y las siguientes${sg?` (hasta el cambio del lunes ${fdd(sg.d)})`:""}.</p>${h.e||h.s?"":`<p class="mut">Todavía no tiene horario: mientras no lo pongas no se revisan tardías ni salidas.</p>`}
+    <div class="dos" style="margin-top:10px"><div class="mini">Entrada${selHora(`hd:e:${a.id}:${f}`,h.e,"e")}</div><div class="mini">Salida${selHora(`hd:s:${a.id}:${f}`,h.s,"s")}</div></div>
+    <p class="mut" style="margin-top:10px;font-size:12.5px">Para un horario distinto solo un día, toca la celda de ese día.</p>`}
   /* Menú del nombre: backup, corregir nombre y baja. */
   return `${XCL}<h2 class="h2">${nomT(a)}${a.bk?'<i class="bkc">BK</i>':""}</h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" data-act="tbk">${a.bk?"Quitar de backup":"Pasar a backup"}</button><button class="btn" data-rename="${a.id}">Corregir nombre</button><button class="rojo" data-act="verbaja">${TRASH}Baja</button></div>
@@ -521,7 +566,7 @@ async function bajarSemana(){
   const {sem,dias,fr}=semVista(),L=["L","K","M","J","V","S","D"],fh=h=>h?hcorta(h):"";
   const nm=d=>new Date(Date.UTC(ANIO,MES,d)).getUTCDate();
   /* Igual que la tabla de Marcas: horas sin AM/PM, estatus por color, tardía y salida anticipada en la letra. */
-  const fila=a=>{const h=horasDe(a,fr);return{nombre:tit(a.nombre),he:fh(h.e),hs:fh(h.s),celdas:dias.map(d=>{const en=d>=1&&d<=DIAS_MES,m=en?a.marcas[d]:null,f=iso(ANIO,MES,d);return{e:m&&m.e?fh(m.e):"",s:m&&m.s?fh(m.s):"",codigo:en?(a.estatus[d]??null):null,tardia:!!(m&&m.e&&tarde(a,m.e,f)),sant:!!(m&&salioAntes(a,m,f))}})}};
+  const fila=a=>{const h=horSem(a,sem[0]);return{nombre:tit(a.nombre),he:h.e?fh(h.e):"—",hs:h.s?fh(h.s):"—",celdas:dias.map(d=>{const en=d>=1&&d<=DIAS_MES,m=en?a.marcas[d]:null,f=iso(ANIO,MES,d);return{e:m&&m.e?fh(m.e):"",s:m&&m.s?fh(m.s):"",codigo:en?(a.estatus[d]??null):null,tardia:!!(m&&m.e&&tarde(a,m.e,f)),sant:!!(m&&salioAntes(a,m,f))}})}};
   const cuerpo={tipo:"semana",titulo:`Marcas ${nm(dias[0])}–${nm(dias[6])} ${MESES[new Date(Date.UTC(ANIO,MES,dias[6])).getUTCMonth()].slice(0,3).toLowerCase()} ${ANIO}`,
     dias:dias.map((d,i)=>`${DS[i]} ${nm(d)}`),
     filas:porZona(fr).map(({a,z})=>({...fila(a),zona:z,punto:ptoSem(a,sem,fr)})),
@@ -632,6 +677,8 @@ function moverSel(dl){const x=new Date(Date.UTC(ANIO,MES,SEL+dl));irAFecha(x.get
 document.addEventListener("click",e=>{
   if(POP){if(e.target.closest("[data-ppx]")){cerrarPop();return}const ps=e.target.closest("[data-pst]");if(ps){ponerEstatus(Number(ps.dataset.pst));return}
     if(!e.target.closest("#pop")&&!e.target.closest("[data-cel]")){cerrarPop();return}}
+  /* Casillas de horario especial: no abren el menú del nombre ni cambian el día seleccionado. */
+  if(e.target.closest("label.ck"))return;
   const go=e.target.closest("[data-go]");
   if(go){ir(go.dataset.go);refrescar();return}
   if(e.target.id==="vel"){HOJA=null;pintarHoja();return}
@@ -644,7 +691,7 @@ document.addEventListener("click",e=>{
   if(e.target.closest("[data-restoc]")){OCULTOS.length=0;pintar();return}
   const rn=e.target.closest("[data-rename]");if(rn){const q=AX[rn.dataset.rename],v=prompt("Corregir nombre",q.nombre);if(v!=null&&v.trim()){q.nombre=v.trim().toUpperCase();reconstruir();toast("Nombre corregido")}repintar();guardarSiCambio();return}
   const nm=e.target.closest("[data-nm]");if(nm){HOJA={tipo:"nombre",pre:Number(nm.dataset.nm)};pintarHoja();return}
-  const hr=e.target.closest("[data-hor]");if(hr){HOJA={tipo:"hor",pre:Number(hr.dataset.hor),f:semVista().fr};pintarHoja();return}
+  const hr=e.target.closest("[data-hor]");if(hr){HOJA={tipo:"hor",pre:Number(hr.dataset.hor),f:semVista().sem[0]};pintarHoja();return}
   const vi=e.target.closest("[data-vis]");if(vi&&!e.target.closest("select")){const[i,d]=vi.dataset.vis.split(":").map(Number),f=iso(ANIO,MES,d),v=(DATOS.visitas[f]??={});
     if(v[i])delete v[i];else v[i]=1;vi.classList.toggle("visto",!!v[i]);vi.setAttribute("aria-pressed",!!v[i]);guardarSiCambio();return}
   const cel=e.target.closest("[data-cel]");if(cel){const[i,d]=cel.dataset.cel.split(":").map(Number);abrirPop(i,d);return}
@@ -663,9 +710,11 @@ document.addEventListener("click",e=>{
     case"confirmar":{const f=COLA[pos],id=form.asesora!==undefined?form.asesora:Number(f.l.asesoraId),h=form.hora!==undefined?form.hora:f.l.hora,fecha=form.fecha||FECHA_CAP;
       setMarca(id,fecha,mins(h)<720?"e":"s",h);reconstruir();toast("Marca guardada");avanzar("ok");break}
     case"cerrarhoja":HOJA=null;pintarHoja();break;
-    case"nuevoing":{let o={tipo:"ing"};if(vista==="revisar"){const c=COLA[pos],h=form.hora!==undefined?form.hora:c.l.hora;o={tipo:"ing",rev:true,fecha:form.fecha||FECHA_CAP};if(h&&mins(h)<720){const H=Number(h.slice(0,2));o.he=`${String(H>=10?10:H+1).padStart(2,"0")}:00`}}HOJA=o;pintarHoja();break}
+    case"cerraresp":SP.clear();SD.clear();pintar();break;
+    case"quitaresp":combos().forEach(([a,f])=>quitarEspecial(a,f));reconstruir();toast("Horario especial quitado");pintar();break;
+    case"nuevoing":{let o={tipo:"ing"};if(vista==="revisar")o={tipo:"ing",rev:true,fecha:form.fecha||FECHA_CAP};HOJA=o;pintarHoja();break}
     case"guardaring":{const n=$("gn2").value.trim();if(!n){toast("Escribe el nombre completo");break}const rev=HOJA.rev,nid=DATOS.asesoras.length;
-      agregarIngreso(n,$("gp2").value,$("gf2").value,$("gb2").checked,valHora($("gh"))||"10:00");
+      agregarIngreso(n,$("gp2").value,$("gf2").value,$("gb2").checked);
       HOJA=null;pintarHoja();if(rev){form.asesora=nid;form.corr=false;QF=""}toast(rev?"Agregada: confirma su marca":"Ingreso agregado");pintar();break}
     case"tbk":{const q=AX[HOJA.pre];
       /* Backup a fija: su punto es el último asignado hasta hoy (si no hay, el base). */
@@ -674,7 +723,7 @@ document.addEventListener("click",e=>{
       else{rangoIso(HOY_ISO.slice(0,8)+"01",HOY_ISO).filter(f=>f<HOY_ISO&&tieneMarca(q.id,f)&&!(DATOS.ptoDia[f]&&DATOS.ptoDia[f][q.id])).forEach(f=>{const p=puntoDe(q,f);if(p)setPtoDia(q,f,p)});q.bk=true}reconstruir();toast(q.bk?"Pasó a Backups":"Regresó a la tabla principal");repintar();break}
     case"addni":{const k=act.dataset.k,x=NI[k],n=x.n.trim().replace(/\s+/g," ");if(!n){toast("Escribe el nombre completo");break}
       if(AX.some(a=>!a.oculta&&norm(a.nombre)===norm(n))){toast("Ese nombre ya está en la lista");break}
-      agregarIngreso(n,k==="p"?x.p:"",HOY_ISO,k==="b",x.e);NI[k]=k==="p"?{n:"",p:"",e:"10:00"}:{n:"",e:"10:00"};toast("Ingreso agregado");pintar();break}
+      agregarIngreso(n,k==="p"?x.p:"",HOY_ISO,k==="b");NI[k]=k==="p"?{n:"",p:""}:{n:""};toast("Ingreso agregado");pintar();break}
     case"verbaja":HOJA.baja=true;pintarHoja();break;
     case"guardarbaja":{darBaja(HOJA.pre,$("bf2").value,$("bm2").value.trim());HOJA=null;pintarHoja();toast("Baja agregada");pintar();break}
     case"adding":{const n=$("gn").value.trim();if(!n){toast("Escribe el nombre completo");break}agregarIngreso(n,$("gp").value,$("gf").value,$("gb").checked);toast("Ingreso agregado");pintar();break}
@@ -687,14 +736,15 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("change",e=>{
   const t=e.target, ds=t.dataset||{};
+  if(ds.cp!=null||ds.cd!=null){if(ds.cp!=null){const i=Number(ds.cp);t.checked?SP.add(i):SP.delete(i)}else t.checked?SD.add(ds.cd):SD.delete(ds.cd);pintar();return}
   const h3=t.closest&&t.closest("[data-h3]");
   if(h3){const k=h3.dataset.h3,v=valHora(h3);if(v==null)return;
     if(k==="fh"){form.hora=v;pintar()}
     /* Marca desde el desplegable: guarda al momento, quita cualquier estatus 2–5 o Blanco y deja abierto para la salida. */
+    else if(k==="xe"||k==="xs"){const pe=document.querySelector('[data-h3="xe"]'),ps=document.querySelector('[data-h3="xs"]'),e=k==="xe"?v:(pe&&valHora(pe)),s=k==="xs"?v:(k==="xe"?mas9(v):ps&&valHora(ps));
+      combos().forEach(([a,f])=>ponerHorasEspecial(a,f,e,s));reconstruir();pintar();toast("Horario especial guardado")}
     else if((k==="pe"||k==="ps")&&POP){setMarca(POP.id,POP.f,k==="pe"?"e":"s",v);reconstruir();pintar();pintarPop()}
-    else if(k.startsWith("he:")){cambiarHorario(AX[k.slice(3)],"e",v);reconstruir();toast("Horario guardado desde hoy");repintar()}
-    else if(k.startsWith("hd:")){const[,c,i,f]=k.split(":");cambiarHorarioDesde(AX[i],f,c,v);reconstruir();toast("Horario guardado");repintar()}
-    else if(k.startsWith("hs:")){cambiarHorario(AX[k.slice(3)],"s",v);reconstruir();toast("Horario guardado desde hoy");repintar()}
+    else if(k.startsWith("hd:")){const[,c,i,f]=k.split(":");cambiarHorarioDesde(AX[i],f,c,v);reconstruir();toast("Horario guardado para toda la semana");repintar()}
     guardarSiCambio();return}
   /* "＋ Nuevo punto" en cualquier lista: pide el nombre y lo deja elegido. */
   if(t.tagName==="SELECT"&&t.value==="__nuevo"){const v=nuevoPunto();if(!v){t.value=t.dataset.v||"";return}if(![...t.options].some(o=>o.value===v))t.add(new Option(v,v),t.options.length-1);t.value=v}
