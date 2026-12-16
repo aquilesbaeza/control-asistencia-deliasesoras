@@ -31,7 +31,7 @@ const nomT=a=>esc(tit(a.nombre));
 /* Punto y nombre en 2 líneas parejas, cortadas por palabras. */
 const dos=s=>{const w=String(s||"").trim().split(/\s+/).filter(Boolean);let r=[w.join(" "),""],m=1e9;for(let i=1;i<w.length;i++){const a=w.slice(0,i).join(" "),b=w.slice(i).join(" "),x=Math.max(a.length,b.length);if(x<m){m=x;r=[a,b]}}return r};
 const d2=s=>dos(s).filter(Boolean).map(esc).join("<br>");
-const nom2=a=>d2(tit(a.nombre));
+const nom2=a=>a.baja?`<span class="bj" style="color:#9AA3A8;font-weight:500" title="Baja: ${esc(a.baja)}">${d2(tit(a.nombre))}</span>`:d2(tit(a.nombre));
 const nomX=a=>a.nombre+(a.bk?" BK":"");
 const ptoX=a=>(a.punto||"");
 const isoDow=f=>new Date(f+"T00:00:00Z").getUTCDay();
@@ -187,10 +187,18 @@ const estDia=(a,f)=>{const e=DATOS.est[f]&&DATOS.est[f][a.id];if(e!=null)return 
 const setEst=(id,f,c)=>{const e=(DATOS.est[f]??={});if(c==null)delete e[id];else e[id]=c};
 const idsPunto=()=>PUNTOS;
 /* Lista de puntos para cualquier select: vacío (quita el punto), todos los puntos y al final "＋ Nuevo punto". */
-const optsPunto=v=>`<option value="" ${v?"":"selected"}></option>${(v&&!PUNTOS.includes(v)?[v,...PUNTOS]:PUNTOS).map(x=>`<option value="${esc(x)}" ${x===v?"selected":""}>${esc(x)}</option>`).join("")}<option value="__nuevo">＋ Nuevo punto</option>`;
+const optsPunto=v=>`<option value="" ${v?"":"selected"}></option>${(v&&!PUNTOS.includes(v)?[v,...PUNTOS]:PUNTOS).map(x=>`<option value="${esc(x)}" ${x===v?"selected":""}>${esc(x)}</option>`).join("")}<option value="__nuevo">＋ Nuevo punto</option><option value="__eliminar">－ Eliminar punto</option>`;
 /* Pide el nombre del punto nuevo; si ya existe usa el que hay. Queda guardado para todas las listas. */
 const nuevoPunto=()=>{const v=(prompt("Nombre del punto nuevo")||"").trim().replace(/\s+/g," ").toUpperCase();if(!v)return null;
   const ya=PUNTOS.find(x=>norm(x)===norm(v));if(ya)return ya;DATOS.puntos[v]=1;PUNTOS.push(v);PUNTOS.sort();return v};
+/* Elimina un punto de la lista. Si alguna asesora lo usa, no se borra: primero hay que cambiarla de punto. */
+const eliminarPunto=()=>{if(!PUNTOS.length){alert("No hay puntos para eliminar");return false}
+  const v=(prompt("Escribe el nombre del punto que quieres eliminar:\n\n"+PUNTOS.join("\n"))||"").trim().replace(/\s+/g," ");if(!v)return false;
+  const ya=PUNTOS.find(x=>norm(x)===norm(v));if(!ya){alert("No encontré ese punto");return false}
+  const usan=AS.filter(a=>a.punto===ya||a.punto0===ya||(a.ph||[]).some(x=>x.p===ya)).map(a=>tit(a.nombre));
+  if(usan.length){alert("No se puede eliminar "+ya+" porque lo usan: "+usan.join(", ")+".\nCámbialas de punto primero.");return false}
+  if(!confirm("¿Eliminar el punto "+ya+"?"))return false;
+  delete DATOS.puntos[ya];PUNTOS=PUNTOS.filter(x=>x!==ya);return ya};
 /* El punto en 2 líneas con la lista transparente encima (un select no parte líneas). t = texto visible (por defecto el punto). */
 const ptoSel=(dat,p,lab,t=p)=>`<label class="vp"><span>${d2(t)}</span><select class="psel" ${dat} data-v="${esc(p)}" aria-label="${lab}">${optsPunto(p)}</select></label>`;
 /* Ancho que necesita el texto más largo de la lista en 2 líneas. anchoPto: ancho estándar de una celda con punto. */
@@ -455,7 +463,7 @@ const cabSem=(dias,pto)=>`<thead><tr>${pto?'<th class="pt" rowspan="2">Punto</th
 function vBit(){
   const {sem,l0,dias,fr}=semVista(),fsel=sem[0];let zp=null;
   const filas=porZona(fr).map(({a,z})=>{const zr=z!==zp?`<tr class="zn" data-z="1"><th colspan="18"><span>${esc(z)}</span></th></tr>`:"";zp=z;
-    return zr+`<tr data-q="${llave(a)}"><td class="pt">${ptoSel(`data-pt="${a.id}"`,puntoDe(a,fr)||"",`Punto de ${nomT(a)}`)}${puntosEn(a,sem[0],sem[6]).length>1?`<small>${esc(ptoSem(a,sem,fr))}</small>`:""}</td><th class="nm" data-nm="${a.id}">${nom2(a)}</th>${horario(a,fsel,"")}${dias.map(d=>celda(a,d)).join("")}</tr>`}).join("");
+    return zr+`<tr data-q="${llave(a)}"><td class="pt">${ptoSel(`data-pt="${a.id}"`,puntoDe(a,fr)||"",`Punto de ${nomT(a)}`)}</td><th class="nm" data-nm="${a.id}">${nom2(a)}</th>${horario(a,fsel,"")}${dias.map(d=>celda(a,d)).join("")}</tr>`}).join("");
   const bks=AS.filter(a=>a.bk).map(a=>{const q=`data-q="${llave(a)}"`;
     return `<tr ${q}><th class="nm nbk" colspan="2" rowspan="2" data-nm="${a.id}">${nom2(a)}</th>${horario(a,fsel,' rowspan="2"')}${dias.map((d,i)=>d<1||d>DIAS_MES?'<td class="fuera" colspan="2"></td>':`<td colspan="2" class="bp">${ptoSel(`data-pdd="${a.id}:${sem[i]}"`,puntoDe(a,sem[i])||"",`Punto del día ${d}`)}</td>`).join("")}</tr><tr ${q}>${dias.map(d=>celda(a,d)).join("")}</tr>`}).join("");
   return top("Marcas",`${SEMLARGO[hoyD.getDay()]} ${hoyD.getDate()} de ${MESES[hoyD.getMonth()].toLowerCase()} de ${hoyD.getFullYear()}`)+`<div class="scroll">
@@ -736,6 +744,7 @@ document.addEventListener("change",e=>{
     guardarSiCambio();return}
   /* "＋ Nuevo punto" en cualquier lista: pide el nombre y lo deja elegido. */
   if(t.tagName==="SELECT"&&t.value==="__nuevo"){const v=nuevoPunto();if(!v){t.value=t.dataset.v||"";return}if(![...t.options].some(o=>o.value===v))t.add(new Option(v,v),t.options.length-1);t.value=v}
+  if(t.tagName==="SELECT"&&t.value==="__eliminar"){const r=eliminarPunto();t.value=t.dataset.v||"";if(r){reconstruir();toast("Punto eliminado");pintar();guardarSiCambio()}return}
   /* Punto en la tabla: desde hoy si hoy cae en la semana vista; si no, desde el lunes. Backup: desde ese día. */
   if(ds.ni){const[k,c]=ds.ni.split(":");NI[k][c]=t.value;if(c==="p")t.dataset.v=t.value;if(c==="e")pintar();return}
   /* Backup: el punto cambia solo ese día. */
