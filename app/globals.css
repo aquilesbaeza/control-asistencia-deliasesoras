@@ -211,7 +211,7 @@ tr.pri th[scope], tr.pri .hr { background: var(--cel2); }
 .b.ancho { width: 100%; }
 .f { display: grid; gap: 6px; min-width: 0; border: 0; padding: 0; margin: 0; } .f > span, legend { font-size: 13px; color: var(--tinta2); padding: 0; } legend { margin-bottom: 6px; }
 .f input, .f select, .f textarea, .suelto, .com input { width: 100%; height: 48px; padding: 0 14px; border-radius: var(--r); background: var(--papel); box-shadow: inset 0 0 0 1px oklch(84% .01 215); font-size: 16px; outline: 0; }
-.f textarea { height: auto; padding: 12px 14px; line-height: 1.4; resize: none; } .f input:focus, .f select:focus, .f textarea:focus, .suelto:focus, .com input:focus { box-shadow: inset 0 0 0 2px var(--cel); }
+.f textarea { height: auto; font-family: inherit; color: inherit; border: 0; padding: 12px 14px; line-height: 1.4; resize: none; } .f input:focus, .f select:focus, .f textarea:focus, .suelto:focus, .com input:focus { box-shadow: inset 0 0 0 2px var(--cel); }
 .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 4px; gap: 2px; border-radius: 14px; background: var(--suave); }
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
