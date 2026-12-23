@@ -1,7 +1,7 @@
 /** Une todo: pinta, escucha clics y teclado, y guarda. */
 import { ESTATUS, S, alternarVisita, dia, estatus, hcorta, leerHora, marca, mas, masMes, notas, mesDe, moverDia, persona, ponAsistencia, ponEstatus, ponHoy, ponMarca, ponTramo, puntoDe, puntosAlDia, referencia, semana, titulo, tramoEstatus, DIAS, dow, type Datos } from "./datos";
 import { cargar, fundir, guardar, sinGuardar, traer, volverAVista } from "./guardado";
-import { descargar } from "./exportar";
+import { armar, bajarTodos } from "./exportar";
 import { ED, I, ancha, filtrar, guia, pantalla, puntoDia } from "./vistas";
 import * as hoja from "./hojas";
 
@@ -196,7 +196,7 @@ function clic(e: MouseEvent) {
     if (k !== "excel") return hoja.abrir({ t: k });
     x.classList.add("carga");
     avisar("Preparando los 3 Excel");
-    guardar().then(() => descargar()).then(() => avisar("3 Excel descargados")).catch(() => avisar("No se pudo crear el Excel")).finally(() => x!.classList.remove("carga"));
+    guardar().then(armar).then(() => { $("aviso").classList.remove("on"); hoja.abrir({ t: "excel" }); return bajarTodos(); }).catch(() => avisar("No se pudo crear el Excel")).finally(() => x!.classList.remove("carga"));
   }
 }
 function tecla(e: KeyboardEvent) {

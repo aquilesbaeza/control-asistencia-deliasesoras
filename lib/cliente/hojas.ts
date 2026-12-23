@@ -1,5 +1,6 @@
 /** Hojas: mover, editar, baja, agregar, eliminar, horario y feriados. En el celular suben desde abajo; en la compu van al centro. */
 import { DIAS, S, agregar, alternarBackup, cambiarIngreso, corregirPunto, corta, darBaja, diasMes, dow, eliminarPunto, hcorta, horarioDia, horarioSemana, leerHora, libreDe, limpio, lunes, mas, mas9, mesDe, motivoBaja, mover, moverDia, norm, notas, persona, ponComentario, ponHorario, ponHorarioDia, ponLibre, programado, puntoDe, puntos, puntosAnteriores, quitarBaja, quitarComentario, quitarProgramado, renombrar, renombrarPunto, tituloMes, titulo, usarPunto } from "./datos";
+import { archivos, bajar } from "./exportar";
 import { I, esc } from "./vistas";
 
 export interface Hoja { t: string; id?: number; p?: string; f?: string; tab?: "per" | "pto"; q?: string }
@@ -58,6 +59,8 @@ const cuerpos: Record<string, () => [string, string]> = {
   },
   agregar: () => ["Agregar", pestanas("agregar", H!.tab !== "pto") + (H!.tab === "pto" ? texto("rn", "Punto") + ok("nuevopto", "Agregar", "verde") : `${texto("rn", "Nombre completo")}${eligePunto("ep", "Punto")}${texto("fi", "Ingreso", S.hoy, 'type="date"')}<label class="sw"><span>Backup</span><input id="eb" type="checkbox" role="switch"></label>${ok("nuevaper", "Agregar", "verde")}`)],
   basura: () => ["Eliminar", `${pestanas("basura", H!.tab !== "pto")}<input id="bq" class="suelto" type="search" autocomplete="off" placeholder="Buscar" aria-label="Buscar" value="${esc(H!.q || "")}"><div id="res">${lista()}</div>`],
+  /** El navegador puede frenar alguna de las descargas seguidas: cada Excel tiene además su botón. */
+  excel: () => ["3 Excel", archivos.map((x, i) => `<div class="lq"><span><b>${x.que}</b><small>${esc(x.detalle)}</small></span><button type="button" class="ic azul" data-h="bajar:${i}" aria-label="Descargar ${x.que}">${I.excel}</button></div>`).join("")],
   feriados() {
     const ds = diasMes(mesDe(S.sel)), fs = notas(mesDe(S.sel)).feriados;
     return [`Feriados, ${tituloMes(S.sel).toLowerCase()}`, `<div class="cal">${DIAS.map((d) => `<small>${d[0]}</small>`).join("")}${"<i></i>".repeat((dow(ds[0]) + 6) % 7)}${ds.map((_, i) => `<button type="button" data-h="fer:${i + 1}" aria-pressed="${fs.includes(i + 1)}">${i + 1}</button>`).join("")}</div>`];
@@ -92,6 +95,7 @@ export function accion(x: string) {
   const i = x.indexOf(":"), k = i < 0 ? x : x.slice(0, i), v = i < 0 ? "" : x.slice(i + 1), a = H?.id != null ? persona(H.id) : null;
   switch (k) {
     case "cerrar": return cerrar();
+    case "bajar": return bajar(archivos[+v]);
     case "ir": return abrir({ ...H!, t: v });
     case "baja": { const q = persona(v); return sigue(`Baja: ${titulo(q.nombre)}`, () => darBaja(q, S.hoy)); }
     case "elipto": return sigue(`Eliminado: ${v}`, () => eliminarPunto(v));

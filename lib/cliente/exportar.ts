@@ -49,19 +49,20 @@ const pedir = async (cuerpo: object) => {
 };
 const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
-/** Un clic baja tres archivos: las marcas de la semana, la asistencia del mes y las visitas del mes. */
-export async function descargar() {
+export interface Archivo { nombre: string; que: string; detalle: string; url: string }
+/** Los tres Excel ya armados: quedan a mano para volver a bajar cualquiera. */
+export let archivos: Archivo[] = [];
+/** Asistencia del mes (con su pestaña de backups), marcas de la semana y visitas del mes. */
+export async function armar() {
   const sem = datosSemana(), mes = datosMes();
-  const nombres = [sem.titulo.replace("–", "-"), `Asistencia ${mes.titulo}`, `Visitas ${mes.titulo}`];
-  // Primero se arman los tres: si uno falla, no queda una descarga a medias.
-  const archivos = await Promise.all([pedir(sem), pedir(mes), pedir({ ...mes, tipo: "visitas" })]);
-  for (const [i, b] of archivos.entries()) {
-    // Una pausa entre uno y otro: si salen pegados, el navegador puede botar alguno.
-    if (i) await espera(700);
-    const url = URL.createObjectURL(b), a = document.createElement("a");
-    a.href = url;
-    a.download = nombres[i] + ".xlsx";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  }
+  const b = await Promise.all([pedir(mes), pedir(sem), pedir({ ...mes, tipo: "visitas" })]);
+  archivos.forEach((x) => URL.revokeObjectURL(x.url));
+  archivos = [
+    ["Asistencia", `${mes.titulo}${mes.bk?.length ? ", fijas y backups" : ""}`, `Asistencia ${mes.titulo}`],
+    ["Marcas", sem.titulo.replace("Marcas ", ""), sem.titulo.replace("–", "-")],
+    ["Visitas", mes.titulo, `Visitas ${mes.titulo}`],
+  ].map(([que, detalle, nombre], i) => ({ que, detalle, nombre: nombre + ".xlsx", url: URL.createObjectURL(b[i]) }));
 }
+export const bajar = ({ url, nombre }: Archivo) => { const a = document.createElement("a"); a.href = url; a.download = nombre; a.click(); };
+/** Un clic baja los tres. Con pausa: si salen pegados, el navegador puede botar alguno. */
+export async function bajarTodos() { for (const [i, x] of archivos.entries()) { if (i) await espera(1500); bajar(x); } }
