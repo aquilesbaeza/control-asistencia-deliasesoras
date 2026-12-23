@@ -48,9 +48,9 @@ const tira = () => `<div class="tira" role="tablist" aria-label="Día">${semana(
 
 /* ---------- Marcas ---------- */
 export const editando = (a: Persona, f: string, k: string) => ED.on && ED.id === a.id && ED.f === f && ED.k === k;
-/** Ejemplo de cómo se escribe la hora: 10:00 de la mañana y 5:10 de la tarde. */
-export const EJ = { e: "1000", s: "0510" };
-export const campo = (a: Persona, f: string, k: "e" | "s") => `<input id="hora" class="hora" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" placeholder="${EJ[k]}" value="${hcorta(marca(a, f)?.[k])}" aria-label="${k === "e" ? "Entrada" : "Salida"} de ${esc(titulo(a.nombre))}">`;
+/** Guía de la hora: la del horario de esa persona ese día, escrita como se teclea (900, 600). */
+export const guia = (a: Persona, f: string, k: "e" | "s") => hcorta(horarioDia(a, f)[k]).replace(":", "");
+export const campo = (a: Persona, f: string, k: "e" | "s") => `<input id="hora" class="hora" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" placeholder="${guia(a, f, k)}" value="${hcorta(marca(a, f)?.[k])}" aria-label="${k === "e" ? "Entrada" : "Salida"} de ${esc(titulo(a.nombre))}">`;
 /** Una mitad del día (entrada o salida). Con estatus, el día completo es un solo bloque de color. */
 const dia1 = (a: Persona, f: string, tag: "td" | "button") => {
   const m = marca(a, f), c = estatus(a, f), ed = editando(a, f, "e") || editando(a, f, "s");
@@ -60,7 +60,7 @@ const dia1 = (a: Persona, f: string, tag: "td" | "button") => {
   return (["e", "s"] as const).map((k) => {
     const e = editando(a, f, k), h = hcorta(m?.[k]), mal = k === "e" ? tarde(a, f) : antes(a, f);
     const t = e && tag === "button" ? "div" : tag;
-    return `<${t} class="c ${k}${e ? " ed" : ""}${mal ? " mal" : ""}${h ? "" : " vacia"}${esp}${extra}" data-c="${a.id}:${f}:${k}" ${mal || esp ? `title="Horario: ${hcorta(horarioDia(a, f)[k])}"` : ""}>${e ? campo(a, f, k) : h || (tag === "button" ? `<span>${k === "e" ? "Entrada" : "Salida"}<small>${EJ[k]}</small></span>` : "")}</${t}>`;
+    return `<${t} class="c ${k}${e ? " ed" : ""}${mal ? " mal" : ""}${h ? "" : " vacia"}${esp}${extra}" data-c="${a.id}:${f}:${k}" ${mal || esp ? `title="Horario: ${hcorta(horarioDia(a, f)[k])}"` : ""}>${e ? campo(a, f, k) : h || (tag === "button" ? `<span>${k === "e" ? "Entrada" : "Salida"}<small>${guia(a, f, k)}</small></span>` : "")}</${t}>`;
   }).join("");
 };
 const grupos = (lista: Persona[], ref: string, fila: (a: Persona) => string, zona: (t: string) => string) => {

@@ -1,6 +1,6 @@
 /** Reporte: las tres hojas de Excel tal como van a salir, con los colores de la plantilla. Todo se corrige tocándolo ahí mismo. */
-import { DIAS, ESTATUS, S, antes, backups, delMes, dia, diasMes, dow, estatus, feriado, hcorta, horarioSemana, marca, mesDe, nombreX, notas, porZona, puntoDe, referencia, secciones, semana, tarde, titulo, tituloMes, visitada, type Persona } from "./datos";
-import { datosSemana } from "./exportar";
+import { DIAS, ESTATUS, S, antes, backups, delMes, dia, diasMes, dow, estatus, feriado, hcorta, horarioSemana, marca, mesDe, nombreX, porZona, puntoDe, referencia, secciones, semana, tarde, titulo, tituloMes, visitada, type Persona } from "./datos";
+import { notasSemana } from "./exportar";
 import { ED, I, campo, editando, esc, llave, puntoDia } from "./vistas";
 
 export const HOJAS = { mes: "Asistencia", bks: "Backups", sem: "Marcas", vis: "Visitas" };
@@ -15,8 +15,8 @@ const filas = (lista: Persona[], ref: string, cols: number, f: (a: Persona) => s
 };
 const cols = (ws: string[]) => `<colgroup>${ws.map((c) => `<col class="${c}">`).join("")}</colgroup>`;
 const tabla = (ws: string[], cab: string, cuerpo: string, cl = "") => `<table class="xl ${cl}">${cols(ws)}<thead>${cab}</thead><tbody>${cuerpo}</tbody></table>`;
-/** Sección con el color de la plantilla. `fila` devuelve los atributos que hacen editable cada renglón. */
-const seccion = (t: string, color: string, cab: string[], fs: string[][], fila: (i: number) => string, extra = "", gris: boolean[] = []) => `<section class="xs" style="--c:#${color};--t:#${TINTA[color]}"><h2>${t}${fs.length ? ` · ${fs.filter((_, i) => !gris[i]).length}` : ""}</h2><table>${cab.length > 1 ? `<thead><tr>${cab.map((x) => `<th>${x}</th>`).join("")}</tr></thead>` : ""}<tbody>${fs.map((f, i) => `<tr ${fila(i)}${gris[i] ? ' class="gr"' : ""}>${f.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table>${extra}</section>`;
+/** Sección con el color de la plantilla. `fila` devuelve los atributos que hacen editable cada renglón. Con `claves`, el renglón es un comentario: se toca para corregirlo y la X lo borra. */
+const seccion = (t: string, color: string, cab: string[], fs: string[][], fila: (i: number) => string, extra = "", gris: boolean[] = [], claves?: string[]) => `<section class="xs" style="--c:#${color};--t:#${TINTA[color]}"><h2>${t}${fs.length ? ` · ${fs.filter((_, i) => !gris[i]).length}` : ""}</h2><table>${cab.length > 1 ? `<thead><tr>${cab.map((x) => `<th>${x}</th>`).join("")}</tr></thead>` : ""}<tbody>${fs.map((f, i) => `<tr ${claves ? `data-com="${esc(claves[i])}"` : fila(i)}${gris[i] ? ' class="gr"' : ""}>${f.map((x, j) => (claves && j === f.length - 1 ? `<td><div class="cm"><span class="tx">${esc(x)}</span><button class="eq" data-h="quitacom:${esc(claves[i])}" aria-label="Eliminar comentario">${I.x}</button></div></td>` : `<td>${esc(x)}</td>`)).join("")}</tr>`).join("")}</tbody></table>${extra}</section>`;
 
 /* ---------- Asistencia del mes: las fijas en una pestaña y las backup en otra, como en el Excel ---------- */
 function mes(b: boolean) {
@@ -31,12 +31,12 @@ function mes(b: boolean) {
   if (b) return bk.length ? tabla(w("cb"), cab(true), bk.map((a) => `<tr ${llave(a, ref)}>${celN(a, a.nombre, 'colspan="2"')}${ds.map((f) => cel(a, f, estatus(a, f) === 1 ? esc(puntoDe(a, f)) : "")).join("")}${tot(a)}</tr>`).join(""), "bk") : '<p class="nada">Sin backups</p>';
   return tabla(w("cd"), cab(false), filas(lista, ref, ds.length + 7, (a) => `<tr ${llave(a, ref)}>${celP(a, puntoDe(a, ref))}${celN(a, nombreX(a))}${ds.map((f) => cel(a, f)).join("")}${tot(a)}</tr>`)) +
     n.filter((s) => s.filas.length && s.clave !== "com").map((s) => seccion(s.titulo, s.color, s.cab, s.filas, (i) => toca(s.clave, s.filas[i], s.ids[i]), "", s.gris)).join("") +
-    seccion("Comentarios", "E3ECEF", ["Comentario"], n[n.length - 1].filas, (i) => (i < notas(ym).coms.length ? `data-com="${i}"` : ""), `<form class="com" id="fcom"><input id="com" autocomplete="off" placeholder="Agregar comentario" aria-label="Agregar comentario"><button class="ic mas" aria-label="Agregar comentario">${I.mas}</button></form>`);
+    seccion("Comentarios", "E3ECEF", ["Comentario"], n[n.length - 1].filas, () => "", `<form class="com" id="fcom"><input id="com" autocomplete="off" placeholder="Agregar comentario" aria-label="Agregar comentario"><button class="ic mas" aria-label="Agregar comentario">${I.mas}</button></form>`, [], n[n.length - 1].claves);
 }
 
 /* ---------- Marcas de la semana ---------- */
 function sem() {
-  const s = semana(S.sel), ref = referencia(s), lista = delMes(mesDe(S.sel)), bk = backups(lista), x = datosSemana();
+  const s = semana(S.sel), ref = referencia(s), lista = delMes(mesDe(S.sel)), bk = backups(lista), x = notasSemana();
   const cel = (a: Persona, f: string) => {
     const m = marca(a, f), c = estatus(a, f), ed = editando(a, f, "e") || editando(a, f, "s"), fe = feriado(f) ? " fer" : "";
     if (!m && !ed && c) return `<td colspan="2" class="s${c}" data-c="${a.id}:${f}:e">${ESTATUS[c]}</td>`;
@@ -47,8 +47,8 @@ function sem() {
   const w = ["cp", "cn", ...Array(16).fill("ch2")];
   return tabla(w, cab(false), filas(lista, ref, 18, (a) => `<tr ${llave(a, ref)}>${celP(a, puntoDe(a, ref))}${celN(a, titulo(a.nombre))}${hor(a)}${s.map((f) => cel(a, f)).join("")}</tr>`)) +
     (bk.length ? `<h2 class="xt">Backups</h2>${tabla(w, cab(true), bk.map((a) => `<tr ${llave(a, ref)}>${celN(a, titulo(a.nombre), 'colspan="2" rowspan="2"')}${hor(a, ' rowspan="2"')}${s.map((f) => `<td colspan="2" class="pp">${puntoDia(a, f)}</td>`).join("")}</tr><tr ${llave(a, ref)}>${s.map((f) => cel(a, f)).join("")}</tr>`).join(""))}` : "") +
-    (x.avisos!.length ? seccion("Tardías y salidas anticipadas", "F6B9A2", ["Nombre", "Día", "Comentario"], x.avisos!, () => "") : "") +
-    (x.cambios!.length ? seccion("Cambios de la semana", "E3ECEF", ["Cambio"], x.cambios!.map((t) => [t]), () => "") : "");
+    (x.avisos.length ? seccion("Tardías y salidas anticipadas", "F6B9A2", ["Nombre", "Día", "Comentario"], x.avisos.map((n) => [n.n, n.d, n.t]), () => "", "", [], x.avisos.map((n) => n.k)) : "") +
+    (x.cambios.length ? seccion("Cambios de la semana", "E3ECEF", ["Cambio"], x.cambios.map((n) => [n.t]), () => "", "", [], x.cambios.map((n) => n.k)) : "");
 }
 
 /* ---------- Visitas del mes ---------- */

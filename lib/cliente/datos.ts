@@ -35,6 +35,8 @@ export interface Datos {
   puntos: Record<string, number>;
   puntosX?: Record<string, number>;
   ptoDia: Record<string, Record<string, string>>;
+  /** Comentarios automáticos corregidos a mano, por clave. Vacío = eliminado. */
+  autos?: Record<string, string>;
   [k: string]: unknown;
 }
 
@@ -202,6 +204,7 @@ export const renombrarPunto = (p: string, n: string) => {
   S.datos.asesoras.forEach((a) => { if (a.punto0) a.punto0 = c(a.punto0); if (a.ph) fijarTramos(a, a.ph.map((x) => ({ ...x, p: c(x.p) }))); else a.punto = c(a.punto); });
   Object.values(S.datos.ptoDia).forEach((o) => Object.keys(o).forEach((i) => { o[i] = c(o[i]); }));
   altas().forEach((x) => { x.p = c(x.p); });
+  Object.entries(S.datos.autos || {}).forEach(([k, t]) => { if (k.startsWith("p:") && k.endsWith(":" + p)) S.datos.autos![k.slice(0, -p.length) + n] = t; });
   delete S.datos.puntos[p];
   usarPunto(n);
 };
@@ -294,8 +297,16 @@ export const referencia = (fs: string[]) => (fs.includes(S.hoy) ? S.hoy : fs[fs.
 export const visitada = (a: Persona, f: string) => !!S.datos.visitas[f]?.[a.id];
 export const alternarVisita = (a: Persona, f: string) => { const v = (S.datos.visitas[f] ??= {}); if (v[a.id]) delete v[a.id]; else v[a.id] = 1; return !!v[a.id]; };
 
+/* ---------- Comentarios: los escritos a mano y los que arma la app se corrigen y se borran igual ---------- */
+export interface Nota { k: string; t: string }
+const conCorreccion = <T extends Nota>(l: T[]) => l.map((x) => ({ ...x, t: S.datos.autos?.[x.k] ?? x.t })).filter((x) => x.t);
+const aMano = (k: string) => /^\d+$/.test(k);
+export const comentarios = (ym: string, lista: Persona[]): Nota[] => { const ds = diasMes(ym); return [...notas(ym).coms.map((t, i) => ({ k: String(i), t })), ...cambiosPunto(lista, ds[0], ds[ds.length - 1])]; };
+export const ponComentario = (ym: string, k: string, t: string) => { if (aMano(k)) notas(ym).coms[+k] = t; else (S.datos.autos ??= {})[k] = t; };
+export const quitarComentario = (ym: string, k: string) => { if (aMano(k)) notas(ym).coms.splice(+k, 1); else ponComentario(ym, k, ""); };
+
 /* ---------- Secciones del reporte del mes ---------- */
-export interface Seccion { clave: string; titulo: string; color: string; cab: string[]; filas: string[][]; ids: (number | undefined)[]; /** Renglones en gris (no laboraron el feriado). */ gris?: boolean[] }
+export interface Seccion { clave: string; titulo: string; color: string; cab: string[]; filas: string[][]; ids: (number | undefined)[]; /** Renglones en gris (no laboraron el feriado). */ gris?: boolean[]; /** Comentarios: posición del escrito a mano o clave del automático. */ claves?: string[] }
 export const secciones = (ym: string): Seccion[] => {
   const ds = diasMes(ym), lista = delMes(ym), n = notas(ym);
   const orden = [...porZona(lista, referencia(ds)).map((x) => x.a), ...backups(lista)];
@@ -315,6 +326,7 @@ export const secciones = (ym: string): Seccion[] => {
       return { no: !si(a), r: [a.id, [puntoDe(a, d), a.nombre, corta(d), t]] as [number, string[]] };
     });
   });
+  const coms = comentarios(ym, orden);
   return [
     sec("aus", "Ausencias", "F6B9A2", ["Punto", "Nombre", "Días", "Fechas"], orden.flatMap((a) => { const l = ds.filter((x) => estatus(a, x) === 2); return l.length ? [[a.id, [puntoDe(a, l[l.length - 1]), a.nombre, String(l.length), l.map(corta).join(", ")]] as [number, string[]]] : []; })),
     sec("vac", "Vacaciones", "7FD3F0", ["Punto", "Nombre", "Del", "Hasta"], tramos(5)),
@@ -322,38 +334,38 @@ export const secciones = (ym: string): Seccion[] => {
     sec("ing", "Ingresos", "CFE8C4", ["Punto", "Nombre", "Fecha de ingreso"], vivas(n.ingresos).map((x) => [x.id, [x.p || (x.id != null && persona(x.id) && puntoDe(persona(x.id), f(x.d))) || "", x.n, corta(f(x.d))]])),
     sec("baja", "Bajas", "C9CACC", ["Punto", "Nombre", "Fecha", "Motivo"], vivas(n.bajas).map((b) => [b.id, [b.p || "", b.n, corta(f(b.d)), b.m || ""]])),
     { ...sec("feri", "Feriado: laboraron", "DCD0F5", ["Punto", "Nombre", "Feriado", "Marcas"], feri.map((x) => x.r)), gris: feri.map((x) => x.no) },
-    sec("com", "Comentarios", "E3ECEF", ["Comentario"], [...n.coms, ...cambiosPunto(orden, ds[0], ds[ds.length - 1])].map((t) => [undefined, [t]])),
+    { ...sec("com", "Comentarios", "E3ECEF", ["Comentario"], coms.map((x) => [undefined, [x.t]])), claves: coms.map((x) => x.k) },
   ];
 };
 
 /* ---------- Avisos del Excel de la semana ---------- */
-export const avisos = (lista: Persona[], dias: string[]) => lista.flatMap((a) => dias.flatMap((f) => {
-  const m = marca(a, f), h = horarioDia(a, f), n = titulo(a.nombre) + (a.bk ? " BK" : ""), d = `${DIAS[(dow(f) + 6) % 7]} ${corta(f)}`, r: string[][] = [];
-  if (tarde(a, f)) r.push([n, d, `Llegó tarde: entró a las ${ampm(m!.e)} y su horario es a las ${ampm(h.e)}`]);
-  if (antes(a, f)) r.push([n, d, `Salida anticipada: salió a las ${ampm(m!.s)} y su horario termina a las ${ampm(h.s)}`]);
+export const avisos = (lista: Persona[], dias: string[]) => conCorreccion(lista.flatMap((a) => dias.flatMap((f) => {
+  const m = marca(a, f), h = horarioDia(a, f), n = titulo(a.nombre) + (a.bk ? " BK" : ""), d = `${DIAS[(dow(f) + 6) % 7]} ${corta(f)}`, r: (Nota & { n: string; d: string })[] = [];
+  if (tarde(a, f)) r.push({ k: `t:${a.id}:${f}:${m!.e}`, n, d, t: `Llegó tarde: entró a las ${ampm(m!.e)} y su horario es a las ${ampm(h.e)}` });
+  if (antes(a, f)) r.push({ k: `s:${a.id}:${f}:${m!.s}`, n, d, t: `Salida anticipada: salió a las ${ampm(m!.s)} y su horario termina a las ${ampm(h.s)}` });
   return r;
-}));
+})));
 /** Cambios de punto de las fijas. La columna Punto lleva uno solo (el asignado); el cambio se cuenta aquí. */
-const cambiosPunto = (lista: Persona[], f1: string, f2: string) => lista.flatMap((a) => {
-  const l = a.bk ? [] : tramosPunto(a), r: string[] = [], n = titulo(a.nombre), p = (x: string) => x || "sin punto";
+const cambiosPunto = (lista: Persona[], f1: string, f2: string): Nota[] => conCorreccion(lista.flatMap((a) => {
+  const l = a.bk ? [] : tramosPunto(a), r: Nota[] = [], n = titulo(a.nombre), p = (x: string) => x || "sin punto";
   for (let i = 1; i < l.length; i++) {
     const x = l[i], antes = l[i - 1].p, sig = l[i + 1], uno = sig && sig.d === mas(x.d, 1) && sig.p === antes;
-    if (x.d >= f1 && x.d <= f2) r.push(uno ? `Punto – ${n}: ${p(x.p)} solo el ${corta(x.d)}` : `Punto – ${n}: de ${p(antes)} a ${p(x.p)} desde el ${corta(x.d)}`);
+    if (x.d >= f1 && x.d <= f2) r.push({ k: `p:${a.id}:${x.d}:${x.p}`, t: uno ? `Punto – ${n}: ${p(x.p)} solo el ${corta(x.d)}` : `Punto – ${n}: de ${p(antes)} a ${p(x.p)} desde el ${corta(x.d)}` });
     if (uno) i++; // el regreso a su punto no es otro cambio
   }
   return r;
-});
+}));
 /** Cambios de punto, libre u horario que empiezan entre dos fechas. */
-export const cambios = (lista: Persona[], f1: string, f2: string) => [...cambiosPunto(lista, f1, f2), ...lista.flatMap((a) => {
-  const r: string[] = [], n = nombreX(a), en = (d: string) => d >= f1 && d <= f2;
-  a.lh?.forEach((x, i, l) => { if (i && en(x.d)) r.push(`Libre – ${n}: de ${DIA_LARGO[l[i - 1].w]} a ${DIA_LARGO[x.w]} desde el ${corta(x.d)}`); });
+export const cambios = (lista: Persona[], f1: string, f2: string): Nota[] => [...cambiosPunto(lista, f1, f2), ...conCorreccion(lista.flatMap((a) => {
+  const r: Nota[] = [], n = nombreX(a), en = (d: string) => d >= f1 && d <= f2;
+  a.lh?.forEach((x, i, l) => { if (i && en(x.d)) r.push({ k: `l:${a.id}:${x.d}:${x.w}`, t: `Libre – ${n}: de ${DIA_LARGO[l[i - 1].w]} a ${DIA_LARGO[x.w]} desde el ${corta(x.d)}` }); });
   a.hh?.forEach((x, i, l) => {
     if (!i || !en(x.d)) return;
     const q = l[i - 1], t: string[] = [], def = [x.e && ampm(x.e), x.s && ampm(x.s)].filter(Boolean).join(" a ");
     if ((!q.e || !q.s) && def) t.push(`queda definido ${def}`);
     else { if (q.e !== x.e) t.push(`entrada ${ampm(q.e)} a ${ampm(x.e)}`); if (q.s !== x.s) t.push(`salida ${ampm(q.s)} a ${ampm(x.s)}`); }
-    if (t.length) r.push(`Horario – ${n}: ${t.join(", ")} desde el ${corta(x.d)}`);
+    if (t.length) r.push({ k: `h:${a.id}:${x.d}:${x.e}-${x.s}`, t: `Horario – ${n}: ${t.join(", ")} desde el ${corta(x.d)}` });
   });
-  if (!a.bk) Object.keys(a.hx || {}).sort().forEach((f) => { if (en(f)) r.push(`Horario – ${n}: especial solo el ${corta(f)}, de ${ampm(a.hx![f].e)} a ${ampm(a.hx![f].s)}`); });
+  if (!a.bk) Object.keys(a.hx || {}).sort().forEach((f) => { if (en(f)) r.push({ k: `x:${a.id}:${f}:${a.hx![f].e}-${a.hx![f].s}`, t: `Horario – ${n}: especial solo el ${corta(f)}, de ${ampm(a.hx![f].e)} a ${ampm(a.hx![f].s)}` }); });
   return r;
-})];
+}))];

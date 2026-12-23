@@ -2,7 +2,7 @@
 import { ESTATUS, S, alternarVisita, dia, estatus, hcorta, leerHora, marca, mas, masMes, notas, mesDe, moverDia, persona, ponAsistencia, ponEstatus, ponHoy, ponMarca, ponTramo, puntoDe, puntosAlDia, referencia, semana, titulo, tramoEstatus, DIAS, dow, type Datos } from "./datos";
 import { cargar, fundir, guardar, sinGuardar, traer } from "./guardado";
 import { descargar } from "./exportar";
-import { ED, EJ, I, ancha, filtrar, pantalla, puntoDia } from "./vistas";
+import { ED, I, ancha, filtrar, guia, pantalla, puntoDia } from "./vistas";
 import * as hoja from "./hojas";
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
@@ -115,7 +115,7 @@ function pintarMenu() {
   m.inert = !ED.on;
   if (!ED.on) return;
   const a = persona(ED.id), c = estatus(a, ED.f);
-  const hm = (k: "e" | "s") => `<label>${k === "e" ? "Entrada" : "Salida"}<input id="m${k}" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" placeholder="${EJ[k]}" value="${hcorta(marca(a, ED.f)?.[k])}"></label>`;
+  const hm = (k: "e" | "s") => `<label>${k === "e" ? "Entrada" : "Salida"}<input id="m${k}" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" placeholder="${guia(a, ED.f, k)}" value="${hcorta(marca(a, ED.f)?.[k])}"></label>`;
   const cab = enMes() ? `<div class="mcab"><b></b><span>${DIAS[(dow(ED.f) + 6) % 7]} ${dia(ED.f)}</span></div><div class="ran">${hm("e")}${hm("s")}</div>` : "";
   // El punto de ese día se cambia aquí mismo, sea fija o backup.
   m.innerHTML = `${cab}<div class="mpd">${I.visitas}${puntoDia(a, ED.f)}</div><div class="ests${cab ? " cinco" : ""}">${(cab ? [1, 2, 3, 4, 5] : [2, 3, 4, 5]).map((x) => `<button class="s${x}" data-est="${x}" aria-pressed="${c === x && (x === 1 || !marca(a, ED.f))}">${ESTATUS[x]}</button>`).join("")}</div>${tramo ? `<div class="ran"><label>Del<input type="date" id="d1" value="${tramo.d[0]}"></label><label>Hasta<input type="date" id="d2" value="${tramo.d[1]}"></label></div>` : ""}<div class="pie"><button data-est="0">Dejar en blanco</button><button data-hd>Horario del ${DIAS[(dow(ED.f) + 6) % 7].toLowerCase()} ${dia(ED.f)}</button></div>`;
@@ -189,7 +189,7 @@ function clic(e: MouseEvent) {
   if ((x = de("data-hoja"))) { S.hoja = v(x, "hoja") as typeof S.hoja; if (S.hoja === "sem" && mesDe(S.sel) === mesDe(S.hoy)) S.sel = S.hoy; return pintar(); }
   if ((x = de("data-celda"))) { const [id, f] = v(x, "celda")!.split(":"); return editar(+id, f, "e"); }
   if ((x = de("data-alta"))) { const [k, id] = v(x, "alta")!.split(":"); return hoja.abrir({ t: k === "baja" ? "baja" : "ingreso", id: +id }); }
-  if ((x = de("data-com"))) { const i = v(x, "com")!; return hoja.abrir({ t: "comentario", f: i, p: notas(mesDe(S.sel)).coms[+i] }); }
+  if ((x = de("data-com"))) return hoja.abrir({ t: "comentario", f: v(x, "com")!, p: x.querySelector(".tx")!.textContent! });
   if (t.id === "irfecha") { try { $("irfecha").showPicker(); } catch { /* el navegador abre su propio calendario */ } return; }
   if ((x = de("data-act"))) {
     const k = v(x, "act")!;
