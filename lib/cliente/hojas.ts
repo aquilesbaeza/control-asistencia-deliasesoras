@@ -1,5 +1,5 @@
 /** Hojas: mover, editar, baja, agregar, eliminar, horario y feriados. En el celular suben desde abajo; en la compu van al centro. */
-import { DIAS, S, agregar, alternarBackup, cambiarIngreso, corregirPunto, corta, darBaja, diasMes, dow, eliminarPunto, hcorta, horarioDia, horarioSemana, leerHora, libreDe, limpio, lunes, mas, mas9, mesDe, motivoBaja, mover, norm, notas, persona, ponHorario, ponHorarioDia, ponLibre, ponPuntoDia, programado, puntoDe, puntos, puntosAnteriores, quitarBaja, quitarProgramado, renombrar, renombrarPunto, tituloMes, titulo, usarPunto } from "./datos";
+import { DIAS, S, agregar, alternarBackup, cambiarIngreso, corregirPunto, corta, darBaja, diasMes, dow, eliminarPunto, hcorta, horarioDia, horarioSemana, leerHora, libreDe, limpio, lunes, mas, mas9, mesDe, motivoBaja, mover, moverDia, norm, notas, persona, ponHorario, ponHorarioDia, ponLibre, programado, puntoDe, puntos, puntosAnteriores, quitarBaja, quitarProgramado, renombrar, renombrarPunto, tituloMes, titulo, usarPunto } from "./datos";
 import { I, esc } from "./vistas";
 
 export interface Hoja { t: string; id?: number; p?: string; f?: string; tab?: "per" | "pto"; q?: string }
@@ -25,25 +25,23 @@ const pestanas = (t: string, per: boolean) => `<div class="seg">${opcion("tab", 
 function lista() {
   const per = H!.tab !== "pto", pal = norm(H!.q || "").split(/\s+/).filter(Boolean), va = (t: string) => pal.every((w) => norm(t).includes(w));
   const fila = (k: string, t: string, sub = "") => `<div class="lq"><span><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span><button class="eq" data-h="${esc(k)}" aria-label="Eliminar ${esc(t)}">${I.x}</button></div>`;
-  const todos = S.datos.asesoras.filter((a) => va(a.nombre + " " + a.punto)).sort((x, y) => x.nombre.localeCompare(y.nombre));
-  const fuera = per ? todos.filter((a) => a.oculta || a.baja).map((a) => [`recper:${a.id}`, titulo(a.nombre)]) : Object.keys(S.datos.puntosX || {}).filter(va).map((p) => [`recpto:${p}`, p]);
-  return (per ? todos.filter((a) => !a.oculta && !a.baja).map((a) => fila(`baja:${a.id}`, titulo(a.nombre), a.bk ? "Backup" : a.punto || "Sin punto")) : puntos().filter(va).map((p) => fila(`elipto:${p}`, p))).join("") +
-    (fuera.length ? `<details><summary>Recuperar (${fuera.length})</summary>${fuera.map(([k, t]) => `<button class="lq rec" data-h="${esc(k)}"><b>${esc(t)}</b><em>Recuperar</em></button>`).join("")}</details>` : "");
+  const todos = S.datos.asesoras.filter((a) => !a.oculta && !a.baja && va(a.nombre + " " + a.punto)).sort((x, y) => x.nombre.localeCompare(y.nombre));
+  return (per ? todos.map((a) => fila(`baja:${a.id}`, titulo(a.nombre), a.bk ? "Backup" : a.punto || "Sin punto")) : puntos().filter(va).map((p) => fila(`elipto:${p}`, p))).join("");
 }
 
 const cuerpos: Record<string, () => [string, string]> = {
   persona() {
     const a = persona(H!.id!), pr = programado(a);
-    return [N(a.id), `${pr ? `<div class="prog"><span>${corta(pr.d)} → ${esc(pr.p || "Sin punto")}</span><button class="eq" data-h="quitaprog" aria-label="Quitar cambio">${I.x}</button></div>` : ""}<div class="ops">${a.baja ? btn("recbaja", "Recuperar") + btn("ocultar", "Eliminar", "rojo") : `${a.bk ? "" : btn("ir:mover", "Mover")}${btn("ir:editar", "Editar")}${btn("ir:horario", "Horario")}${btn(`baja:${a.id}`, "Baja", "rojo")}`}</div>`];
+    return [N(a.id), `${pr ? `<div class="prog"><span>${corta(pr.d)} → ${esc(pr.p || "Sin punto")}</span><button class="eq" data-h="quitaprog" aria-label="Quitar cambio">${I.x}</button></div>` : ""}<div class="ops">${a.baja ? btn("recbaja", "Quitar baja") + btn("ocultar", "Eliminar", "rojo") : `${btn("ir:mover", "Mover")}${btn("ir:editar", "Editar")}${btn("ir:horario", "Horario")}${btn(`baja:${a.id}`, "Baja", "rojo")}`}</div>${a.baja ? "" : btn("bk", a.bk ? "Pasar a fija" : "Pasar a backup", "ancho")}`];
   },
   punto: () => [esc(H!.p), `<div class="ops">${btn("ir:mover", "Mover")}${btn("ir:renpto", "Editar")}${btn(`elipto:${H!.p}`, "Eliminar", "rojo")}</div>`],
   mover() {
     const a = persona(H!.id!), pr = programado(a), lu = mas(lunes(S.hoy), 7);
-    return [N(a.id), `${eligePunto("mp", "Mover a", pr?.p)}<div class="seg">${opcion("cu", "hoy", "Hoy", !pr)}${opcion("cu", lu, `Lunes ${corta(lu)}`, false)}${opcion("cu", "otra", "Fecha", !!pr)}</div><input id="mf" class="suelto" type="date" aria-label="Fecha" value="${pr?.d || S.hoy}" ${pr ? "" : "hidden"}>${ok("mover")}`];
+    return [N(a.id), `${eligePunto("mp", "Mover a", pr?.p)}<div class="seg">${opcion("cu", "hoy", "Hoy", !pr)}${opcion("cu", lu, `Lunes ${corta(lu)}`, false)}${opcion("cu", "otra", "Fecha", !!pr)}</div><input id="mf" class="suelto" type="date" aria-label="Fecha" value="${pr?.d || S.hoy}" ${pr ? "" : "hidden"}>${a.bk ? "" : '<label class="sw"><span>Solo ese día</span><input id="sd" type="checkbox" role="switch"></label>'}${ok("mover")}`];
   },
   editar() {
     const a = persona(H!.id!), ant = puntosAnteriores(a);
-    return ["Editar", `${texto("rn", "Nombre", titulo(a.nombre))}${a.bk ? "" : eligePunto("ep", "Punto", puntoDe(a, S.hoy))}${ant.length ? `<div class="ant">${ant.map((p) => `<button type="button" data-ant="${esc(p)}" aria-pressed="false">${esc(p)}${I.x}</button>`).join("")}</div>` : ""}<label class="sw"><span>Backup</span><input id="eb" type="checkbox" role="switch" ${a.bk ? "checked" : ""}></label>${ok("editar")}`];
+    return ["Editar", `${texto("rn", "Nombre", titulo(a.nombre))}${a.bk ? "" : eligePunto("ep", "Punto", puntoDe(a, S.hoy))}${ant.length ? `<div class="ant">${ant.map((p) => `<button type="button" data-ant="${esc(p)}" aria-pressed="false">${esc(p)}${I.x}</button>`).join("")}</div>` : ""}${ok("editar")}`];
   },
   renpto: () => ["Editar punto", texto("rn", "Nombre", H!.p) + ok("renpto")],
   ptodia: () => ["Punto nuevo", texto("rn", "Nombre") + ok("ptodia")],
@@ -52,11 +50,11 @@ const cuerpos: Record<string, () => [string, string]> = {
   comentario: () => ["Comentario", `${texto("rn", "Texto", H!.p)}<div class="ops">${btn(`quitacom:${H!.f}`, "Eliminar", "rojo")}<button class="b pri" type="submit" data-ok="comentario">Guardar</button></div>`],
   horario() {
     const a = persona(H!.id!), f = lunes(S.sel), h = horarioSemana(a, f), w = libreDe(a, f);
-    return [N(a.id), `<div class="dos">${texto("he", "Entrada", hcorta(h.e), 'inputmode="numeric" placeholder="10:00"')}${texto("hs", "Salida", hcorta(h.s), 'inputmode="numeric" placeholder="7:00"')}</div><fieldset class="f"><legend>Día libre</legend><div class="seg siete">${DIAS.map((d, i) => opcion("li", (i + 1) % 7, d, (i + 1) % 7 === w)).join("")}</div></fieldset>${ok("horario", `Guardar desde el ${corta(f)}`)}`];
+    return [N(a.id), `<div class="dos">${texto("he", "Entrada", hcorta(h.e), 'inputmode="numeric" placeholder="1000"')}${texto("hs", "Salida", hcorta(h.s), 'inputmode="numeric" placeholder="0700"')}</div><fieldset class="f"><legend>Día libre</legend><div class="seg siete">${DIAS.map((d, i) => opcion("li", (i + 1) % 7, d, (i + 1) % 7 === w)).join("")}</div></fieldset>${ok("horario", `Guardar desde el ${corta(f)}`)}`];
   },
   hordia() {
     const a = persona(H!.id!), h = horarioDia(a, H!.f!);
-    return [`${N(a.id)}, ${corta(H!.f!)}`, `<div class="dos">${texto("he", "Entrada", hcorta(h.e), 'inputmode="numeric" placeholder="10:00"')}${texto("hs", "Salida", hcorta(h.s), 'inputmode="numeric" placeholder="7:00"')}</div>${ok("hordia", "Guardar solo este día")}${a.hx?.[H!.f!] ? btn("quitahd", "Quitar horario especial", "ancho") : ""}`];
+    return [`${N(a.id)}, ${corta(H!.f!)}`, `<div class="dos">${texto("he", "Entrada", hcorta(h.e), 'inputmode="numeric" placeholder="1000"')}${texto("hs", "Salida", hcorta(h.s), 'inputmode="numeric" placeholder="0700"')}</div>${ok("hordia", "Guardar solo este día")}${a.hx?.[H!.f!] ? btn("quitahd", "Quitar horario especial", "ancho") : ""}`];
   },
   agregar: () => ["Agregar", pestanas("agregar", H!.tab !== "pto") + (H!.tab === "pto" ? texto("rn", "Punto") + ok("nuevopto", "Agregar", "verde") : `${texto("rn", "Nombre completo")}${eligePunto("ep", "Punto")}${texto("fi", "Ingreso", S.hoy, 'type="date"')}<label class="sw"><span>Backup</span><input id="eb" type="checkbox" role="switch"></label>${ok("nuevaper", "Agregar", "verde")}`)],
   basura: () => ["Eliminar", `${pestanas("basura", H!.tab !== "pto")}<input id="bq" class="suelto" type="search" autocomplete="off" placeholder="Buscar" aria-label="Buscar" value="${esc(H!.q || "")}"><div id="res">${lista()}</div>`],
@@ -97,10 +95,9 @@ export function accion(x: string) {
     case "ir": return abrir({ ...H!, t: v });
     case "baja": { const q = persona(v); return sigue(`Baja: ${titulo(q.nombre)}`, () => darBaja(q, S.hoy)); }
     case "elipto": return sigue(`Eliminado: ${v}`, () => eliminarPunto(v));
-    case "recper": { const q = persona(v); return sigue(`Recuperada: ${titulo(q.nombre)}`, () => { delete q.oculta; quitarBaja(q); }); }
-    case "recpto": return sigue(`Recuperado: ${v}`, () => usarPunto(v));
     case "recbaja": return listo(`Recuperada: ${titulo(a!.nombre)}`, () => quitarBaja(a!));
     case "ocultar": return listo(`Eliminada: ${titulo(a!.nombre)}`, () => { a!.oculta = true; });
+    case "bk": return listo(a!.bk ? "Pasó a fija" : "Pasó a backup", () => alternarBackup(a!));
     case "quitaprog": return listo("Cambio quitado", () => quitarProgramado(a!));
     case "quitahd": return listo("Horario de la semana", () => ponHorarioDia(a!, H!.f!, null));
     case "quitacom": return listo("Comentario eliminado", () => { notas(mesDe(S.sel)).coms.splice(+v, 1); });
@@ -110,7 +107,7 @@ export function accion(x: string) {
 
 /** Marca el campo que falta y pone el cursor ahí. */
 const falta = (id: string, msg: string) => { const el = $(id); el.classList.add("mal"); el.focus(); el.addEventListener("input", () => el.classList.remove("mal"), { once: true }); avisar(msg); };
-const repetida = (n: string, yo?: number) => S.datos.asesoras.some((q) => q.id !== yo && !q.oculta && norm(q.nombre) === norm(n));
+const repetida = (n: string, yo?: number) => S.datos.asesoras.some((q) => q.id !== yo && !q.oculta && !q.baja && norm(q.nombre) === norm(n));
 const horas = (): { e: string; s: string } | null => {
   const e = $("he").value.trim() ? leerHora($("he").value, "e") : "", s = $("hs").value.trim() ? leerHora($("hs").value, "s") : "";
   if (e === null) { falta("he", "Hora no válida"); return null; }
@@ -124,16 +121,17 @@ export function confirmar(k: string) {
       const p = leePunto("mp"), c = elegido("cu"), f = c === "hoy" ? S.hoy : c === "otra" ? $("mf").value : c!;
       if (!p) return falta($("mpn").hidden ? "mp" : "mpn", "Elige el punto");
       if (!f) return falta("mf", "Elige la fecha");
-      return listo(`${titulo(a!.nombre)} → ${p}${f === S.hoy ? "" : `, ${corta(f)}`}`, () => mover(a!, p, f));
+      const uno = a!.bk || $("sd").checked;
+      return listo(`${titulo(a!.nombre)} → ${p}${f === S.hoy ? "" : `, ${corta(f)}`}${uno ? ", solo ese día" : ""}`, () => (uno ? moverDia(a!, p, f) : mover(a!, p, f)));
     }
     case "editar": {
-      const n = val("rn"), bk = $("eb").checked, p = a!.bk ? "" : leePunto("ep"), fuera = [...document.querySelectorAll<HTMLElement>('#hoja [data-ant][aria-pressed="true"]')].map((b) => b.dataset.ant!);
+      const n = val("rn"), p = a!.bk ? "" : leePunto("ep"), fuera = [...document.querySelectorAll<HTMLElement>('#hoja [data-ant][aria-pressed="true"]')].map((b) => b.dataset.ant!);
       if (!n) return falta("rn", "Escribe el nombre");
       if (repetida(n, a!.id)) return falta("rn", "Ese nombre ya existe");
-      return listo("Guardado", () => { if (n !== a!.nombre) renombrar(a!, n); if (p && (fuera.length || p !== puntoDe(a!, S.hoy))) corregirPunto(a!, p, fuera); if (bk !== !!a!.bk) alternarBackup(a!); });
+      return listo("Guardado", () => { if (n !== a!.nombre) renombrar(a!, n); if (p && (fuera.length || p !== puntoDe(a!, S.hoy))) corregirPunto(a!, p, fuera); });
     }
     case "renpto": { const n0 = val("rn"); if (!n0) return falta("rn", "Escribe el nombre"); const n = puntos().find((q) => q !== h.p && norm(q) === norm(n0)) || n0; return n === h.p ? cerrar() : listo("Guardado", () => renombrarPunto(h.p!, n)); }
-    case "ptodia": { const p = existente($("rn").value); return p ? listo("Guardado", () => ponPuntoDia(a!, h.f!, p)) : falta("rn", "Escribe el punto"); }
+    case "ptodia": { const p = existente($("rn").value); return p ? listo("Guardado", () => moverDia(a!, p, h.f!)) : falta("rn", "Escribe el punto"); }
     case "baja": { const f = $("fi").value, m = $("rn").value.trim(); return f ? listo("Guardado", () => darBaja(a!, f, m)) : falta("fi", "Elige la fecha"); }
     case "ingreso": { const f = $("fi").value; return f ? listo("Guardado", () => cambiarIngreso(a!, f)) : falta("fi", "Elige la fecha"); }
     case "comentario": { const t = $("rn").value.trim(); return t ? listo("Guardado", () => { notas(mesDe(S.sel)).coms[+h.f!] = t; }) : falta("rn", "Escribe el comentario"); }

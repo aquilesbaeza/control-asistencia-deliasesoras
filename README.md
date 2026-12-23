@@ -9,7 +9,8 @@ App web para llevar las marcas, visitas y el reporte mensual de las deliasesoras
 - **Nombre o punto:** al tocarlos salen mover, editar y baja o eliminar.
 - **Descargar** baja tres Excel de una vez: marcas de la semana, asistencia del mes y visitas del mes.
 - **Reporte** es la vista previa de los tres Excel: se toca cualquier celda, renglón o nombre para corregir, y así mismo se descarga.
-- **+** agrega, el **basurero** elimina, y todo se puede deshacer.
+- **Punto por día:** al tocar una celda se puede cambiar el punto de solo ese día, sea fija o backup.
+- **+** verde agrega, **basurero** rojo elimina, **calendario** amarillo marca feriados y **flecha** azul descarga. Todo se puede deshacer.
 
 ## Código
 

@@ -35,7 +35,7 @@ export function datosMes(): EntradaExcel {
       filas: zonas.map(({ a, zona }) => ({ zona, punto: ptos(a), nombre: titulo(a.nombre), dias: ds.map((f) => visitada(a, f)) })),
       bk: bk.map((a) => ({ nombre: titulo(a.nombre), puntos: ds.map((f) => puntoDe(a, f)), dias: ds.map((f) => visitada(a, f)) })),
     },
-    secciones: secciones(ym).filter((s) => s.filas.length).map(({ titulo, color, cab, filas }) => ({ titulo, color, cab, filas })),
+    secciones: secciones(ym).filter((s) => s.filas.length).map(({ titulo, color, cab, filas, gris }) => ({ titulo, color, cab, filas, gris })),
   };
 }
 

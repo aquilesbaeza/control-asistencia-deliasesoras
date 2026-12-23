@@ -13,6 +13,7 @@ export default function Cliente() {
       <div id="velo" />
       <div id="hoja" role="dialog" aria-modal="true" />
       <div id="aviso" role="status" />
+      <div id="tip" aria-hidden="true" />
       <div id="inicio">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/trixo.png" alt="Trixo" width={248} height={124} />

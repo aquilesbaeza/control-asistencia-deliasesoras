@@ -24,6 +24,8 @@ export interface Seccion {
   color: string;
   cab: string[];
   filas: string[][];
+  /** Renglones en gris que no se cuentan en el título (no laboraron el feriado). */
+  gris?: boolean[];
 }
 
 export interface EntradaExcel {
@@ -357,7 +359,7 @@ function secciones(ws: ExcelJS.Worksheet, r: number, ult: number, ss: Seccion[],
     };
     ws.mergeCells(r, 1, r, ult);
     const t = ws.getCell(r, 1);
-    t.value = `${s.titulo.toUpperCase()}   ·   ${s.filas.length}`;
+    t.value = `${s.titulo.toUpperCase()}   ·   ${s.filas.filter((_, i) => !s.gris?.[i]).length}`;
     t.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF" + s.color } };
     t.font = { bold: true, size: 11, color: { argb: "FF" + tinta } };
     t.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
@@ -365,8 +367,8 @@ function secciones(ws: ExcelJS.Worksheet, r: number, ult: number, ss: Seccion[],
     ws.getRow(r).height = 24;
     r++;
     if (n > 1) fila(s.cab, claro(s.color, 0.4), { bold: true, size: 9, color: { argb: "FF" + tinta } }, 18);
-    s.filas.forEach((f, i) => fila(f, i % 2 ? claro(s.color, 0.12) : "FFFFFF", n > 1 ? { bold: false } : {}));
-    if (n > 1) for (let k = r - s.filas.length; k < r; k++) ws.getCell(k, negrita).font = { size: 10, bold: true, color: { argb: "FF1D2326" } };
+    s.filas.forEach((f, i) => fila(f, s.gris?.[i] ? "F1F3F4" : i % 2 ? claro(s.color, 0.12) : "FFFFFF", s.gris?.[i] ? { color: { argb: "FF8A9398" } } : n > 1 ? { bold: false } : {}));
+    if (n > 1) for (let k = r - s.filas.length; k < r; k++) if (!s.gris?.[k - r + s.filas.length]) ws.getCell(k, negrita).font = { size: 10, bold: true, color: { argb: "FF1D2326" } };
   }
   return r;
 }

@@ -3,7 +3,7 @@ import { DIAS, ESTATUS, S, antes, backups, delMes, dia, diasMes, dow, estatus, f
 import { datosSemana } from "./exportar";
 import { ED, I, campo, editando, esc, llave, puntoDia } from "./vistas";
 
-export const HOJAS = { mes: "Asistencia", sem: "Marcas", vis: "Visitas" };
+export const HOJAS = { mes: "Asistencia", bks: "Backups", sem: "Marcas", vis: "Visitas" };
 const LETRA = ["D", "L", "K", "M", "J", "V", "S"], TOT = ["", "As", "Au", "In", "Li", "Va"];
 /** Letra oscura de cada color de sección (la misma del Excel). */
 const TINTA: Record<string, string> = { F6B9A2: "9A3412", "7FD3F0": "0B5C75", FFE24A: "6B5600", CFE8C4: "2F6B2A", C9CACC: "47494B", DCD0F5: "4B3FA0", E3ECEF: "57585A" };
@@ -16,10 +16,10 @@ const filas = (lista: Persona[], ref: string, cols: number, f: (a: Persona) => s
 const cols = (ws: string[]) => `<colgroup>${ws.map((c) => `<col class="${c}">`).join("")}</colgroup>`;
 const tabla = (ws: string[], cab: string, cuerpo: string, cl = "") => `<table class="xl ${cl}">${cols(ws)}<thead>${cab}</thead><tbody>${cuerpo}</tbody></table>`;
 /** Sección con el color de la plantilla. `fila` devuelve los atributos que hacen editable cada renglón. */
-const seccion = (t: string, color: string, cab: string[], fs: string[][], fila: (i: number) => string, extra = "") => `<section class="xs" style="--c:#${color};--t:#${TINTA[color]}"><h2>${t}${fs.length ? ` · ${fs.length}` : ""}</h2><table>${cab.length > 1 ? `<thead><tr>${cab.map((x) => `<th>${x}</th>`).join("")}</tr></thead>` : ""}<tbody>${fs.map((f, i) => `<tr ${fila(i)}>${f.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table>${extra}</section>`;
+const seccion = (t: string, color: string, cab: string[], fs: string[][], fila: (i: number) => string, extra = "", gris: boolean[] = []) => `<section class="xs" style="--c:#${color};--t:#${TINTA[color]}"><h2>${t}${fs.length ? ` · ${fs.filter((_, i) => !gris[i]).length}` : ""}</h2><table>${cab.length > 1 ? `<thead><tr>${cab.map((x) => `<th>${x}</th>`).join("")}</tr></thead>` : ""}<tbody>${fs.map((f, i) => `<tr ${fila(i)}${gris[i] ? ' class="gr"' : ""}>${f.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table>${extra}</section>`;
 
-/* ---------- Asistencia del mes ---------- */
-function mes() {
+/* ---------- Asistencia del mes: las fijas en una pestaña y las backup en otra, como en el Excel ---------- */
+function mes(b: boolean) {
   const ym = mesDe(S.sel), ds = diasMes(ym), lista = delMes(ym), bk = backups(lista);
   const cel = (a: Persona, f: string, t = "") => { const c = estatus(a, f); return `<td class="d${c ? ` s${c}` : ""}${ED.on && ED.id === a.id && ED.f === f ? " sel" : ""}" data-c="${a.id}:${f}:e" title="${dia(f)}${c ? ": " + ESTATUS[c] : ""}">${t}</td>`; };
   const tot = (a: Persona) => [1, 2, 3, 4, 5].map((c) => `<td class="t">${ds.filter((f) => estatus(a, f) === c).length}</td>`).join("");
@@ -28,9 +28,9 @@ function mes() {
   const n = secciones(ym), d = (t: string) => `${ym}-${t.split("/")[0].padStart(2, "0")}`;
   /** Tocar un renglón abre lo que lo produce: el día en la tabla, o la fecha de la baja o del ingreso. */
   const toca = (k: string, f: string[], id?: number) => id == null ? "" : k === "baja" || k === "ing" ? `data-alta="${k}:${id}"` : `data-celda="${id}:${d(k === "aus" ? f[3] : f[2])}"`;
+  if (b) return bk.length ? tabla(w("cb"), cab(true), bk.map((a) => `<tr ${llave(a, ref)}>${celN(a, a.nombre, 'colspan="2"')}${ds.map((f) => cel(a, f, estatus(a, f) === 1 ? esc(puntoDe(a, f)) : "")).join("")}${tot(a)}</tr>`).join(""), "bk") : '<p class="nada">Sin backups</p>';
   return tabla(w("cd"), cab(false), filas(lista, ref, ds.length + 7, (a) => `<tr ${llave(a, ref)}>${celP(a, puntosEntre(a, ds[0], ds[ds.length - 1]).filter(Boolean).join(" / "))}${celN(a, nombreX(a))}${ds.map((f) => cel(a, f)).join("")}${tot(a)}</tr>`)) +
-    (bk.length ? `<h2 class="xt">Backups</h2>${tabla(w("cb"), cab(true), bk.map((a) => `<tr ${llave(a, ref)}>${celN(a, a.nombre, 'colspan="2"')}${ds.map((f) => cel(a, f, estatus(a, f) === 1 ? esc(puntoDe(a, f)) : "")).join("")}${tot(a)}</tr>`).join(""), "bk")}` : "") +
-    n.filter((s) => s.filas.length && s.clave !== "com").map((s) => seccion(s.titulo, s.color, s.cab, s.filas, (i) => toca(s.clave, s.filas[i], s.ids[i]))).join("") +
+    n.filter((s) => s.filas.length && s.clave !== "com").map((s) => seccion(s.titulo, s.color, s.cab, s.filas, (i) => toca(s.clave, s.filas[i], s.ids[i]), "", s.gris)).join("") +
     seccion("Comentarios", "E3ECEF", ["Comentario"], n[n.length - 1].filas, (i) => `data-com="${i}"`, `<form class="com" id="fcom"><input id="com" autocomplete="off" placeholder="Agregar comentario" aria-label="Agregar comentario"><button class="ic mas" aria-label="Agregar comentario">${I.mas}</button></form>`);
 }
 
@@ -61,4 +61,4 @@ function vis() {
     (bk.length ? `<h2 class="xt">Backups</h2>${tabla(w("cb"), cab(true), bk.map((a) => `<tr ${llave(a, ref)}>${celN(a, titulo(a.nombre), 'colspan="2"')}${dias(a)}</tr>`).join(""), "bk")}` : "");
 }
 
-export const reporte = () => `<div class="seg hojas" role="tablist">${(Object.keys(HOJAS) as (keyof typeof HOJAS)[]).map((k) => `<button role="tab" data-hoja="${k}" aria-selected="${S.hoja === k}">${HOJAS[k]}</button>`).join("")}</div><div class="lienzo"><img src="/trixo.png" alt="Trixo" width="104" height="52">${{ mes, sem, vis }[S.hoja]()}</div>`;
+export const reporte = () => `<div class="seg hojas" role="tablist">${(Object.keys(HOJAS) as (keyof typeof HOJAS)[]).map((k) => `<button role="tab" data-hoja="${k}" aria-selected="${S.hoja === k}">${HOJAS[k]}</button>`).join("")}</div><div class="lienzo"><img src="/trixo.png" alt="Trixo" width="104" height="52">${{ mes: () => mes(false), bks: () => mes(true), sem, vis }[S.hoja]()}</div>`;

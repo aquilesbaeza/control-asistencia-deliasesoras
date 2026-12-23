@@ -47,7 +47,7 @@ export const S = {
   vista: "marcas" as "marcas" | "visitas" | "reporte",
   q: "",
   /** Hoja de Excel que se ve en Reporte. */
-  hoja: "mes" as "mes" | "sem" | "vis",
+  hoja: "mes" as "mes" | "bks" | "sem" | "vis",
 };
 
 /* ---------- Fechas (siempre texto AAAA-MM-DD) ---------- */
@@ -175,6 +175,13 @@ export const mover = (a: Persona, p: string, desde: string) => {
   usarPunto(p);
   fijarTramos(a, [...tramosPunto(a).filter((x) => x.d < desde), { d: desde, p }]);
 };
+/** Solo ese día está en `p`; al siguiente vuelve a donde le tocaba. Sirve igual para fijas y backup. */
+export const moverDia = (a: Persona, p: string, f: string) => {
+  if (a.bk) return ponPuntoDia(a, f, p);
+  const l = tramosPunto(a), sig = mas(f, 1), vuelve = tramoEn(l, sig)?.p || "";
+  usarPunto(p);
+  fijarTramos(a, [...l.filter((x) => x.d < f), { d: f, p }, { d: sig, p: vuelve }, ...l.filter((x) => x.d > sig)]);
+};
 export const programado = (a: Persona) => (a.bk ? null : tramosPunto(a).find((x) => x.d > S.hoy) || null);
 export const quitarProgramado = (a: Persona) => fijarTramos(a, tramosPunto(a).filter((x) => x.d <= S.hoy));
 /** Puntos anteriores que aún salen en el reporte de esta persona. */
@@ -222,7 +229,16 @@ export const notas = (ym: string): Notas => {
 export const feriado = (f: string) => !!S.datos.notas[mesDe(f)]?.feriados?.includes(dia(f));
 export const persona = (id: number | string) => S.datos.asesoras[Number(id)];
 export const nombreX = (a: Persona) => a.nombre + (a.bk ? " BK" : "");
+/** Si ya estuvo y se había quitado, vuelve la misma persona con sus marcas; si no, se crea. */
 export const agregar = (nombre: string, punto: string, ingreso: string, bk: boolean) => {
+  const ya = S.datos.asesoras.find((q) => (q.oculta || q.baja) && norm(q.nombre) === norm(nombre));
+  if (ya) {
+    delete ya.oculta;
+    quitarBaja(ya);
+    if (!!ya.bk !== bk) alternarBackup(ya);
+    if (punto) { if (bk) ponPuntoDia(ya, S.hoy, punto); else mover(ya, punto, S.hoy); }
+    return;
+  }
   const id = S.datos.asesoras.length;
   usarPunto(punto);
   S.datos.asesoras.push({ id, nombre, punto, punto0: punto, hent: "", hsal: "", libre: 2, ingreso, ...(bk ? { bk } : {}) });
@@ -280,7 +296,7 @@ export const visitada = (a: Persona, f: string) => !!S.datos.visitas[f]?.[a.id];
 export const alternarVisita = (a: Persona, f: string) => { const v = (S.datos.visitas[f] ??= {}); if (v[a.id]) delete v[a.id]; else v[a.id] = 1; return !!v[a.id]; };
 
 /* ---------- Secciones del reporte del mes ---------- */
-export interface Seccion { clave: string; titulo: string; color: string; cab: string[]; filas: string[][]; ids: (number | undefined)[] }
+export interface Seccion { clave: string; titulo: string; color: string; cab: string[]; filas: string[][]; ids: (number | undefined)[]; /** Renglones en gris (no laboraron el feriado). */ gris?: boolean[] }
 export const secciones = (ym: string): Seccion[] => {
   const ds = diasMes(ym), lista = delMes(ym), n = notas(ym);
   const orden = [...porZona(lista, referencia(ds)).map((x) => x.a), ...backups(lista)];
@@ -293,13 +309,21 @@ export const secciones = (ym: string): Seccion[] => {
     return r;
   });
   const vivas = (l: Alta[]) => l.filter((x) => x.id == null || !persona(x.id)?.oculta), f = (d: number) => `${ym}-${String(d).padStart(2, "0")}`;
+  // Feriados: quienes laboraron y, en gris, quienes no. Sale cuando ya hay marcas de ese día; antes no se sabe.
+  const feri = n.feriados.map(f).filter((d) => orden.some((a) => marca(a, d))).flatMap((d) => {
+    const si = (a: Persona) => !!marca(a, d) || estatus(a, d) === 1, van = orden.filter((a) => (!a.ingreso || a.ingreso <= d) && (!a.baja || a.baja >= d));
+    return [...van.filter(si), ...van.filter((a) => !si(a))].map((a) => {
+      const m = marca(a, d), c = estatus(a, d), t = m ? `${hcorta(m.e) || "—"} – ${hcorta(m.s) || "—"}` : si(a) ? "Asistencia" : `No laboró${c ? ` (${ESTATUS[c]})` : ""}`;
+      return { no: !si(a), r: [a.id, [puntoDe(a, d), a.nombre, corta(d), t]] as [number, string[]] };
+    });
+  });
   return [
     sec("aus", "Ausencias", "F6B9A2", ["Punto", "Nombre", "Días", "Fechas"], orden.flatMap((a) => { const l = ds.filter((x) => estatus(a, x) === 2); return l.length ? [[a.id, [ptos(a, l), a.nombre, String(l.length), l.map(corta).join(", ")]] as [number, string[]]] : []; })),
     sec("vac", "Vacaciones", "7FD3F0", ["Punto", "Nombre", "Del", "Hasta"], tramos(5)),
     sec("incap", "Incapacidades", "FFE24A", ["Punto", "Nombre", "Del", "Hasta"], tramos(3)),
     sec("ing", "Ingresos", "CFE8C4", ["Punto", "Nombre", "Fecha de ingreso"], vivas(n.ingresos).map((x) => [x.id, [x.p || (x.id != null && persona(x.id) && puntoDe(persona(x.id), f(x.d))) || "", x.n, corta(f(x.d))]])),
     sec("baja", "Bajas", "C9CACC", ["Punto", "Nombre", "Fecha", "Motivo"], vivas(n.bajas).map((b) => [b.id, [b.p || "", b.n, corta(f(b.d)), b.m || ""]])),
-    sec("feri", "Feriado: laboraron", "DCD0F5", ["Punto", "Nombre", "Feriado", "Marcas"], n.feriados.flatMap((d) => orden.filter((a) => marca(a, f(d)) || estatus(a, f(d)) === 1).map((a) => { const m = marca(a, f(d)); return [a.id, [puntoDe(a, f(d)), a.nombre, corta(f(d)), m ? `${hcorta(m.e) || "—"} – ${hcorta(m.s) || "—"}` : "Asistencia"]] as [number, string[]]; }))),
+    { ...sec("feri", "Feriado: laboraron", "DCD0F5", ["Punto", "Nombre", "Feriado", "Marcas"], feri.map((x) => x.r)), gris: feri.map((x) => x.no) },
     sec("com", "Comentarios", "E3ECEF", ["Comentario"], n.coms.map((t) => [undefined, [t]])),
   ];
 };

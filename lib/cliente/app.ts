@@ -1,8 +1,8 @@
 /** Une todo: pinta, escucha clics y teclado, y guarda. */
-import { ESTATUS, S, alternarVisita, dia, estatus, hcorta, leerHora, marca, mas, masMes, notas, mesDe, persona, ponAsistencia, ponEstatus, ponHoy, ponMarca, ponPuntoDia, ponTramo, puntoDe, puntosAlDia, referencia, semana, titulo, tramoEstatus, DIAS, dow, type Datos } from "./datos";
+import { ESTATUS, S, alternarVisita, dia, estatus, hcorta, leerHora, marca, mas, masMes, notas, mesDe, moverDia, persona, ponAsistencia, ponEstatus, ponHoy, ponMarca, ponTramo, puntoDe, puntosAlDia, referencia, semana, titulo, tramoEstatus, DIAS, dow, type Datos } from "./datos";
 import { cargar, fundir, guardar, sinGuardar, traer } from "./guardado";
 import { descargar } from "./exportar";
-import { ED, ancha, filtrar, pantalla, puntoDia } from "./vistas";
+import { ED, EJ, I, ancha, filtrar, pantalla, puntoDia } from "./vistas";
 import * as hoja from "./hojas";
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
@@ -65,7 +65,7 @@ function editar(id: number, f: string, k: "e" | "s", busca = false) {
 }
 const cerrarEd = () => { ED.on = false; tramo = null; };
 /** En la hoja del mes las horas se escriben en el menú, porque la celda solo lleva el color. */
-const enMes = () => S.vista === "reporte" && S.hoja === "mes";
+const enMes = () => S.vista === "reporte" && (S.hoja === "mes" || S.hoja === "bks");
 function confirmarMenu(): boolean {
   const a = persona(ED.id), nuevo: ["e" | "s", string | null][] = [];
   for (const k of ["e", "s"] as const) {
@@ -115,9 +115,10 @@ function pintarMenu() {
   m.inert = !ED.on;
   if (!ED.on) return;
   const a = persona(ED.id), c = estatus(a, ED.f);
-  const hm = (k: "e" | "s") => `<label>${k === "e" ? "Entrada" : "Salida"}<input id="m${k}" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" value="${hcorta(marca(a, ED.f)?.[k])}"></label>`;
-  const cab = enMes() ? `<div class="mcab"><b></b><span>${DIAS[(dow(ED.f) + 6) % 7]} ${dia(ED.f)}</span></div><div class="ran">${hm("e")}${hm("s")}</div>${a.bk ? `<div class="mpd">${puntoDia(a, ED.f)}</div>` : ""}` : "";
-  m.innerHTML = `${cab}<div class="ests${cab ? " cinco" : ""}">${(cab ? [1, 2, 3, 4, 5] : [2, 3, 4, 5]).map((x) => `<button class="s${x}" data-est="${x}" aria-pressed="${c === x && (x === 1 || !marca(a, ED.f))}">${ESTATUS[x]}</button>`).join("")}</div>${tramo ? `<div class="ran"><label>Del<input type="date" id="d1" value="${tramo.d[0]}"></label><label>Hasta<input type="date" id="d2" value="${tramo.d[1]}"></label></div>` : ""}<div class="pie"><button data-est="0">Dejar en blanco</button><button data-hd>Horario del ${DIAS[(dow(ED.f) + 6) % 7].toLowerCase()} ${dia(ED.f)}</button></div>`;
+  const hm = (k: "e" | "s") => `<label>${k === "e" ? "Entrada" : "Salida"}<input id="m${k}" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" placeholder="${EJ[k]}" value="${hcorta(marca(a, ED.f)?.[k])}"></label>`;
+  const cab = enMes() ? `<div class="mcab"><b></b><span>${DIAS[(dow(ED.f) + 6) % 7]} ${dia(ED.f)}</span></div><div class="ran">${hm("e")}${hm("s")}</div>` : "";
+  // El punto de ese día se cambia aquí mismo, sea fija o backup.
+  m.innerHTML = `${cab}<div class="mpd">${I.visitas}${puntoDia(a, ED.f)}</div><div class="ests${cab ? " cinco" : ""}">${(cab ? [1, 2, 3, 4, 5] : [2, 3, 4, 5]).map((x) => `<button class="s${x}" data-est="${x}" aria-pressed="${c === x && (x === 1 || !marca(a, ED.f))}">${ESTATUS[x]}</button>`).join("")}</div>${tramo ? `<div class="ran"><label>Del<input type="date" id="d1" value="${tramo.d[0]}"></label><label>Hasta<input type="date" id="d2" value="${tramo.d[1]}"></label></div>` : ""}<div class="pie"><button data-est="0">Dejar en blanco</button><button data-hd>Horario del ${DIAS[(dow(ED.f) + 6) % 7].toLowerCase()} ${dia(ED.f)}</button></div>`;
   const n = m.querySelector(".mcab b");
   if (n) n.textContent = titulo(a.nombre);
   ponerMenu();
@@ -138,6 +139,30 @@ function periodo(n: number) {
   if ((S.vista === "reporte" && S.hoja !== "sem") || (S.vista === "visitas" && ancha())) { const f = masMes(S.sel, n); return irA(mesDe(f) === mesDe(S.hoy) ? S.hoy : f); }
   const s = semana(mas(S.sel, 7 * n));
   irA(s.includes(S.hoy) ? S.hoy : ancha() ? s[0] : mas(S.sel, 7 * n));
+}
+
+/* ---------- Nombre de cada icono: al pasar el mouse o al tocarlo ---------- */
+let relojTip = 0, tipVisto = 0;
+function verTip(x: HTMLElement | null, ms = 0) {
+  const t = $<HTMLElement>("tip");
+  clearTimeout(relojTip);
+  if (!x) { t.classList.remove("on"); return; }
+  t.textContent = x.dataset.tip!;
+  const r = x.getBoundingClientRect();
+  t.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - t.offsetWidth / 2, innerWidth - t.offsetWidth - 8))}px`;
+  t.style.top = `${r.bottom + 8}px`;
+  t.classList.add("on");
+  tipVisto = Date.now();
+  if (ms) relojTip = window.setTimeout(() => t.classList.remove("on"), ms);
+}
+const conTip = (e: Event) => (e.target as HTMLElement).closest?.<HTMLElement>("[data-tip]") ?? null;
+function mouseTip(e: PointerEvent) {
+  if (e.pointerType !== "mouse") return;
+  const x = conTip(e);
+  if (!x) { if ($("tip").classList.contains("on")) { tipVisto = Date.now(); verTip(null); } else clearTimeout(relojTip); return; }
+  // El primero espera un poco; al pasar de un icono a otro sale de una vez.
+  clearTimeout(relojTip);
+  relojTip = window.setTimeout(() => verTip(x), Date.now() - tipVisto < 500 ? 0 : 300);
 }
 
 /* ---------- Eventos ---------- */
@@ -170,6 +195,7 @@ function clic(e: MouseEvent) {
     const k = v(x, "act")!;
     if (k !== "excel") return hoja.abrir({ t: k });
     x.classList.add("carga");
+    avisar("Preparando los 3 Excel");
     guardar().then(() => descargar()).then(() => avisar("3 Excel descargados")).catch(() => avisar("No se pudo crear el Excel")).finally(() => x!.classList.remove("carga"));
   }
 }
@@ -219,7 +245,7 @@ function escribe(e: Event) {
 function cambio(e: Event) {
   const t = e.target as HTMLInputElement;
   if (t.closest("#hoja")) return hoja.cambioEnHoja(t);
-  if (t.dataset.pd) { const [id, f] = t.dataset.pd.split(":"), a = persona(id); if (t.value === "__nuevo") { t.value = puntoDe(a, f); return hoja.abrir({ t: "ptodia", id: +id, f }); } return cambiar("Punto guardado", () => ponPuntoDia(a, f, t.value)); }
+  if (t.dataset.pd) { const [id, f] = t.dataset.pd.split(":"), a = persona(id); if (t.value === "__nuevo") { t.value = puntoDe(a, f); return hoja.abrir({ t: "ptodia", id: +id, f }); } return cambiar(`${dia(f)}: ${t.value || "sin punto"}`, () => moverDia(a, t.value, f)); }
   if ((t.id === "d1" || t.id === "d2") && tramo && t.value) { const a = persona(ED.id), n = [$("d1").value, $("d2").value], { c, d } = tramo; if (n[1] < n[0]) n[1] = n[0]; cambiar(ESTATUS[c], () => ponTramo(a, c, d, n[0], n[1])); tramo = { c, d: n }; return pintarMenu(); }
   if (t.id === "irfecha" && t.value) irA(t.value);
 }
@@ -255,6 +281,8 @@ export function iniciarApp() {
   hoja.conectar(cambiar, avisar);
   document.addEventListener("click", clic);
   document.addEventListener("keydown", tecla);
+  document.addEventListener("pointerover", mouseTip);
+  document.addEventListener("pointerdown", (e) => { const x = conTip(e); if (x) verTip(x, 1300); });
   document.addEventListener("input", escribe);
   document.addEventListener("change", cambio);
   document.addEventListener("submit", enviar);

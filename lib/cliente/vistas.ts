@@ -1,5 +1,5 @@
 /** Pantallas: devuelven HTML a partir de los datos. En la compu, tablas; en el celular, una lista del día elegido. */
-import { DIAS, ESTATUS, S, antes, backups, delMes, dia, diasMes, dow, estatus, feriado, hcorta, horarioDia, horarioSemana, marca, MESES, mesDe, norm, porZona, puntoDe, puntos, referencia, semana, tarde, titulo, tituloMes, visitada, type Persona } from "./datos";
+import { DIAS, ESTATUS, S, antes, backups, delMes, dia, diasMes, dow, estatus, feriado, hcorta, horarioDia, horarioSemana, marca, MESES, mesDe, norm, porZona, puntoDe, puntos, puntosEntre, referencia, semana, tarde, titulo, tituloMes, visitada, type Persona } from "./datos";
 import { reporte } from "./previa";
 
 export const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -8,7 +8,7 @@ export const I = {
   mas: svg('<path d="M12 5v14M5 12h14"/>'),
   basura: svg('<path d="M4 7h16M9 7V4h6v3M6.500 7l.900 13h9.200l.900-13M10 11v5M14 11v5"/>'),
   excel: svg('<path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/>'),
-  fer: svg('<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4M9.500 15l1.800 1.800 3.500-3.500"/>'),
+  fer: svg('<rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 9.500h17M8.500 3v4M15.500 3v4"/><path d="m12 11.300 1.050 2.150 2.350.330-1.700 1.650.410 2.350L12 16.660l-2.110 1.120.410-2.350-1.700-1.650 2.350-.330z" fill="currentColor" stroke-width="1"/>'),
   lupa: svg('<circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/>'),
   izq: svg('<path d="m14.500 6-6 6 6 6"/>'),
   der: svg('<path d="m9.500 6 6 6-6 6"/>'),
@@ -27,9 +27,9 @@ export const llave = (a: Persona, f: string) => `data-q="${esc(norm(a.nombre + "
 const activas = (fs: string[]) => delMes(mesDe(S.sel)).filter((a) => !(a.baja && a.baja <= S.hoy && fs[fs.length - 1] >= S.hoy));
 const opciones = (v: string) => `<option value="">Sin punto</option>${puntos().map((p) => `<option ${p === v ? "selected" : ""}>${esc(p)}</option>`).join("")}<option value="__nuevo">+ Punto nuevo</option>`;
 export const puntoDia = (a: Persona, f: string) => { const p = puntoDe(a, f); return `<label class="pd${p ? "" : " vacio"}"><span>${esc(p ? titulo(p) : "Punto")}</span><select data-pd="${a.id}:${f}" aria-label="Punto de ${esc(titulo(a.nombre))}, día ${dia(f)}">${opciones(p)}</select></label>`; };
-const quien = (a: Persona, f: string, conPunto = true) => {
-  const p = puntoDe(a, f);
-  return `<button class="nom" data-nm="${a.id}">${esc(titulo(a.nombre))}</button>${conPunto && !a.bk ? `<button class="pto" data-pto="${a.id}">${p ? esc(p) : "Sin punto"}</button>` : ""}`;
+const quien = (a: Persona, f: string, pts: string[] = []) => {
+  const p = pts.length > 1 ? pts.filter(Boolean).join(" → ") : puntoDe(a, f);
+  return `<button class="nom" data-nm="${a.id}">${esc(titulo(a.nombre))}</button>${!a.bk ? `<button class="pto" data-pto="${a.id}">${p ? esc(p) : "Sin punto"}</button>` : ""}`;
 };
 
 /* ---------- Encabezado ---------- */
@@ -42,13 +42,15 @@ const cabecera = () => `<header class="cab"><img class="logo" src="/trixo.png" a
   <nav aria-label="Secciones">${(["marcas", "visitas", "reporte"] as const).map((v) => `<button data-ir="${v}" ${S.vista === v ? 'aria-current="page"' : ""}>${I[v]}<span>${v[0].toUpperCase() + v.slice(1)}</span></button>`).join("")}</nav>
   ${periodo()}
   <label class="bus">${I.lupa}<input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Buscar" aria-label="Buscar nombre o punto" value="${esc(S.q)}"></label>
-  <div class="acc"><button class="ic" data-act="excel" aria-label="Descargar los 3 Excel" title="Descargar los 3 Excel">${I.excel}</button><button class="ic" data-act="feriados" aria-label="Feriados" title="Feriados">${I.fer}</button><button class="ic basura" data-act="basura" aria-label="Eliminar" title="Eliminar">${I.basura}</button><button class="ic mas" data-act="agregar" aria-label="Agregar" title="Agregar">${I.mas}</button></div>
+  <div class="acc"><button class="ic azul" data-act="excel" data-tip="Descargar Excel" aria-label="Descargar los 3 Excel">${I.excel}</button><button class="ic amar" data-act="feriados" data-tip="Feriados" aria-label="Feriados">${I.fer}</button><button class="ic basura" data-act="basura" data-tip="Eliminar" aria-label="Eliminar">${I.basura}</button><button class="ic mas" data-act="agregar" data-tip="Agregar" aria-label="Agregar">${I.mas}</button></div>
 </header>`;
 const tira = () => `<div class="tira" role="tablist" aria-label="Día">${semana(S.sel).map((f, i) => `<button role="tab" data-dia="${f}" aria-selected="${f === S.sel}" class="${f === S.hoy ? "hoy" : ""}${feriado(f) ? " fer" : ""}"><small>${DIAS[i]}</small>${dia(f)}</button>`).join("")}</div>`;
 
 /* ---------- Marcas ---------- */
 export const editando = (a: Persona, f: string, k: string) => ED.on && ED.id === a.id && ED.f === f && ED.k === k;
-export const campo = (a: Persona, f: string, k: "e" | "s") => `<input id="hora" class="hora" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" value="${hcorta(marca(a, f)?.[k])}" aria-label="${k === "e" ? "Entrada" : "Salida"} de ${esc(titulo(a.nombre))}">`;
+/** Ejemplo de cómo se escribe la hora: 10:00 de la mañana y 5:10 de la tarde. */
+export const EJ = { e: "1000", s: "0510" };
+export const campo = (a: Persona, f: string, k: "e" | "s") => `<input id="hora" class="hora" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" placeholder="${EJ[k]}" value="${hcorta(marca(a, f)?.[k])}" aria-label="${k === "e" ? "Entrada" : "Salida"} de ${esc(titulo(a.nombre))}">`;
 /** Una mitad del día (entrada o salida). Con estatus, el día completo es un solo bloque de color. */
 const dia1 = (a: Persona, f: string, tag: "td" | "button") => {
   const m = marca(a, f), c = estatus(a, f), ed = editando(a, f, "e") || editando(a, f, "s");
@@ -58,7 +60,7 @@ const dia1 = (a: Persona, f: string, tag: "td" | "button") => {
   return (["e", "s"] as const).map((k) => {
     const e = editando(a, f, k), h = hcorta(m?.[k]), mal = k === "e" ? tarde(a, f) : antes(a, f);
     const t = e && tag === "button" ? "div" : tag;
-    return `<${t} class="c ${k}${e ? " ed" : ""}${mal ? " mal" : ""}${h ? "" : " vacia"}${esp}${extra}" data-c="${a.id}:${f}:${k}" ${mal || esp ? `title="Horario: ${hcorta(horarioDia(a, f)[k])}"` : ""}>${e ? campo(a, f, k) : h || (tag === "button" ? (k === "e" ? "Entrada" : "Salida") : "")}</${t}>`;
+    return `<${t} class="c ${k}${e ? " ed" : ""}${mal ? " mal" : ""}${h ? "" : " vacia"}${esp}${extra}" data-c="${a.id}:${f}:${k}" ${mal || esp ? `title="Horario: ${hcorta(horarioDia(a, f)[k])}"` : ""}>${e ? campo(a, f, k) : h || (tag === "button" ? `<span>${k === "e" ? "Entrada" : "Salida"}<small>${EJ[k]}</small></span>` : "")}</${t}>`;
   }).join("");
 };
 const grupos = (lista: Persona[], ref: string, fila: (a: Persona) => string, zona: (t: string) => string) => {
@@ -71,7 +73,7 @@ function marcas() {
   if (!ancha()) return `${tira()}<div class="lista">${grupos(lista, S.sel, (a) => `<div class="fp" ${llave(a, S.sel)}><div class="q">${quien(a, S.sel)}${a.bk ? puntoDia(a, S.sel) : ""}</div><div class="h">${dia1(a, S.sel, "button")}</div></div>`, (t) => `<h2 class="z">${t}</h2>`)}</div>`;
   const fila = (a: Persona) => {
     const h = horarioSemana(a, s[0]), r = a.bk ? ' rowspan="2"' : "";
-    return `<tr ${llave(a, ref)}><th scope="row"${r}>${quien(a, ref)}</th><td class="hr"${r}><button data-hor="${a.id}">${h.e ? `${hcorta(h.e)}–${hcorta(h.s)}` : "Horario"}</button></td>${s.map((f) => dia1(a, f, "td")).join("")}</tr>${a.bk ? `<tr class="b2" ${llave(a, ref)}>${s.map((f) => `<td colspan="2" class="${f === S.hoy ? "hoy" : ""}">${puntoDia(a, f)}</td>`).join("")}</tr>` : ""}`;
+    return `<tr ${llave(a, ref)}><th scope="row"${r}>${quien(a, ref, puntosEntre(a, s[0], s[6]))}</th><td class="hr"${r}><button data-hor="${a.id}">${h.e ? `${hcorta(h.e)}–${hcorta(h.s)}` : "Horario"}</button></td>${s.map((f) => dia1(a, f, "td")).join("")}</tr>${a.bk ? `<tr class="b2" ${llave(a, ref)}>${s.map((f) => `<td colspan="2" class="${f === S.hoy ? "hoy" : ""}">${puntoDia(a, f)}</td>`).join("")}</tr>` : ""}`;
   };
   return `<div class="tw"><table class="sem"><colgroup><col class="cn"><col class="ch">${"<col><col>".repeat(7)}</colgroup><thead><tr><th></th><th class="hr">Horario</th>${s.map((f, i) => `<th colspan="2" class="${f === S.hoy ? "hoy" : ""}${feriado(f) ? " fer" : ""}">${DIAS[i]} <b>${dia(f)}</b><small><span>Entra</span><span>Sale</span></small></th>`).join("")}</tr></thead><tbody>${grupos(lista, ref, fila, (t) => `<tr class="z"><th colspan="16">${t}</th></tr>`)}</tbody></table></div>`;
 }
