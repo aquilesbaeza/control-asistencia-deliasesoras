@@ -227,8 +227,8 @@ const limpio=t=>String(t||"").trim().replace(/\s+/g," ").toUpperCase();
 const mismoPunto=v=>PUNTOS.find(x=>norm(x)===norm(v))||v;
 /* El punto en 2 líneas con la lista transparente encima (un select no parte líneas). t = texto visible (por defecto el punto). */
 const ptoSel=(dat,p,lab,t=p)=>`<label class="vp"><span>${d2(t)}</span><select class="psel" ${dat} data-v="${esc(p)}" aria-label="${lab}">${optsPunto(p)}</select></label>`;
-/* Punto de una asesora fija: al tocarlo se abre la hoja del punto (igual que el nombre abre la de la persona). */
-const ptoBtn=(a,p)=>`<button class="vp" data-pto="${a.id}" data-p="${esc(p)}" aria-label="Punto de ${nomT(a)}"><span>${p?d2(p):"Sin punto"}</span></button>`;
+/* Punto de una asesora fija: al tocarlo sale el mismo menú que al tocar el nombre. */
+const ptoBtn=(a,p)=>`<button class="vp" data-pto="${a.id}" aria-label="Punto de ${nomT(a)}"><span>${p?d2(p):"Sin punto"}</span></button>`;
 /* Ancho que necesita el texto más largo de la lista en 2 líneas. anchoPto: ancho estándar de una celda con punto. */
 const anchoTxt=(xs,font)=>{const c=(anchoTxt.c??=document.createElement("canvas").getContext("2d"));c.font=font+' "Plus Jakarta Sans",system-ui,sans-serif';return Math.ceil(Math.max(30,...xs.flatMap(p=>dos(p).map(l=>c.measureText(l).width)))*1.08)};
 const anchoPto=()=>anchoTxt(PUNTOS,"500 9px")+8;
@@ -555,11 +555,9 @@ function formHoja(){
     <div class="campo"><label for="gf2">Fecha de ingreso</label><input id="gf2" type="date" value="${HOJA.fecha||HOY_ISO}"></div>
     <label class="op"><input id="gb2" type="checkbox"><span><b>Es backup</b><small>Su punto se elige día por día</small></span></label>
     ${pieH("ok:ing","Agregar")}`;
-  if(t==="punto"){const p=HOJA.p,l=enPunto(p),a=HOJA.de!=null?AX[HOJA.de]:null;return `${cabH(esc(p),l.length?`Aquí ${l.length===1?"está":"están"}: ${l.map(nomT).join(", ")}`:"Nadie asignado")}<div class="fhs">
-    ${a?fila(`ir:mover:${a.id}`,`Cambiar de punto a ${nomT(a)}`,"Pasarla a otro punto"):""}
-    ${fila("ir:renpto","Corregir nombre","Si el punto está mal escrito")}
-    ${fila("ir:elipto","Eliminar","Quitarlo de la lista de puntos","rj")}</div>`}
-  if(t==="renpto"){const l=enPunto(HOJA.p);return `${cabH("Corregir nombre",esc(HOJA.p))}<div class="campo"><label for="rn">Nombre correcto</label><input id="rn" autocomplete="off" value="${esc(HOJA.p)}"></div>
+  if(t==="punto"){const l=enPunto(HOJA.p);return `${cabH(esc(HOJA.p),l.length?`Aquí ${l.length===1?"está":"están"}: ${l.map(nomT).join(", ")}`:"Nadie asignado")}<div class="mn">
+    ${fila("ir:renpto","Editar","Nombre del punto")}${fila("ir:elipto","Eliminar","Quitarlo de la lista","rj")}</div>`}
+  if(t==="renpto"){const l=enPunto(HOJA.p);return `${cabH("Editar punto",esc(HOJA.p))}<div class="campo"><label for="rn">Nombre correcto</label><input id="rn" autocomplete="off" value="${esc(HOJA.p)}"></div>
     <p class="mut">Se corrige en todas partes${l.length?`, para ${l.map(nomT).join(", ")}`:""}. Si el nombre ya existe, los dos puntos se unen.</p>${pieH("ok:renpto","Guardar")}`}
   if(t==="elipto"){const p=HOJA.p,l=enPunto(p);return `${cabH("Eliminar punto",esc(p))}
     ${l.length?`<p class="mut">Primero elige a dónde ${l.length===1?"pasa":"pasan"} ${l.map(nomT).join(", ")}.</p>${campoPunto("dp",l.length===1?"Pasa a":"Pasan a","").replace(`<option value="${esc(p)}" >${esc(p)}</option>`,"")}`:""}
@@ -575,23 +573,27 @@ function formHoja(){
     return `${XCL}<h2 class="h2">${nomT(a)}</h2><p class="mut"><b>Toda la semana del ${dm(sem[0])} al ${dm(sem[6])}${sem[6].slice(5,7)!==sem[0].slice(5,7)?"":" de "+MESES[Number(sem[0].slice(5,7))-1].toLowerCase()}</b> y las siguientes${sg?` (hasta el cambio del lunes ${fdd(sg.d)})`:""}.</p>${h.e||h.s?"":`<p class="mut">Todavía no tiene horario: mientras no lo pongas no se revisan tardías ni salidas.</p>`}
     <div class="dos" style="margin-top:10px"><div class="mini">Entrada${selHora(`hd:e:${a.id}:${f}`,h.e,"e")}</div><div class="mini">Salida${selHora(`hd:s:${a.id}:${f}`,h.s,"s")}</div></div>
     <p class="mut" style="margin-top:10px;font-size:12.5px">Para un horario distinto solo un día, toca la celda de ese día.</p>`}
-  if(t==="mover"){const pr=programado(a),lp=lunesProx();return `${cabH("Cambiar de punto",`${nomT(a)} está en ${esc(puntoDe(a,HOY_ISO)||"ningún punto")}`)}
-    ${campoPunto("mp","Nuevo punto",pr?pr.p:"")}
-    <div class="ops">${op("cu","hoy","Desde hoy","",!pr)}${op("cu","lunes",`Desde el lunes ${fdd(lp)}`,"")}${op("cu","otra","Desde otra fecha","",!!pr,`<input id="mf" type="date" aria-label="Fecha del cambio" value="${pr?pr.d:HOY_ISO}">`)}${op("cu","siempre","Siempre estuvo ahí","Corrige un error: borra los puntos anteriores")}</div>
+  if(t==="mover"){const pr=programado(a),lp=lunesProx();return `${cabH("Mover",`${nomT(a)} está en ${esc(puntoDe(a,HOY_ISO)||"ningún punto")}`)}
+    ${campoPunto("mp","Pasa a",pr?pr.p:"")}
+    <div class="ops">${op("cu","hoy","Desde hoy","",!pr)}${op("cu","lunes",`Desde el lunes ${fdd(lp)}`,"")}${op("cu","otra","Desde otra fecha","",!!pr,`<input id="mf" type="date" aria-label="Fecha del cambio" value="${pr?pr.d:HOY_ISO}">`)}</div>
     ${pieH("ok:mover","Guardar")}`}
-  if(t==="renper")return `${cabH("Corregir nombre",nomT(a))}<div class="campo"><label for="rn">Nombre correcto</label><input id="rn" autocomplete="off" value="${esc(a.nombre)}"></div>${pieH("ok:renper","Guardar")}`;
+  if(t==="editar"){const ant=[...new Set(tramosPto(a).filter(x=>x.d<=HOY_ISO).map(x=>x.p))].filter(p=>p&&p!==puntoDe(a,HOY_ISO));
+    return `${cabH("Editar",nomT(a))}<div class="campo"><label for="rn">Nombre</label><input id="rn" autocomplete="off" value="${esc(a.nombre)}"></div>
+    ${a.bk?"":campoPunto("ep","Punto",puntoDe(a,HOY_ISO)||"")}
+    ${!a.bk&&ant.length?`<label class="op"><input id="es" type="checkbox"><span><b>Dejar solo este punto</b><small>Quita del reporte: ${esc(ant.join(", "))}</small></span></label>`:""}
+    <label class="op"><input id="eb" type="checkbox" ${a.bk?"checked":""}><span><b>Es backup</b><small>Cubre un punto distinto cada día</small></span></label>
+    ${a.bk?"":'<p class="mut">Editar corrige un error. Si de verdad cambia de punto, usa Mover.</p>'}${pieH("ok:editar","Guardar")}`}
   if(t==="baja")return `${cabH("Dar de baja",nomT(a))}<div class="campo"><label for="bf2">Fecha de la baja</label><input id="bf2" type="date" value="${a.baja||HOY_ISO}"></div><div class="campo"><label for="bm2">Motivo (opcional)</label><input id="bm2" placeholder="Ej. renuncia"></div>
     <p class="mut">Queda en gris hasta que termine el mes y luego sale sola de la lista. Si te equivocas, se puede quitar la baja.</p>${pieH("ok:baja","Dar de baja",1)}`;
   if(t==="eliper")return `${cabH("Eliminar persona",nomT(a))}<p class="mut">Sale de todas las listas y reportes, también de los meses anteriores.${a.baja?" Si solo esperas a que salga por la baja, no hace falta: sale sola al terminar el mes.":" Si ya no trabaja aquí, mejor usa Dar de baja: así sigue en el reporte del mes."}</p>${pieH("ok:eliper","Eliminar",1)}`;
-  /* Hoja de la persona: mismas acciones y mismo orden que la del punto. */
+  /* Menú único: sale igual al tocar el nombre o el punto. Mover = cambio real con fecha; Editar = corregir un error. */
   const pr=programado(a);
   return `${cabH(nomT(a)+(a.bk?'<i class="bkc">BK</i>':""),a.baja?`Baja desde el ${fdd(a.baja)}`:a.bk?"Backup: su punto se elige día por día":esc(puntoDe(a,HOY_ISO)||"Sin punto"))}
-    ${pr?`<div class="prg"><span>Desde el ${fdd(pr.d)} pasa a <b>${esc(pr.p||"ningún punto")}</b></span><button data-h="quitarprog">Quitar</button></div>`:""}<div class="fhs">
-    ${a.bk?"":fila(`ir:mover:${a.id}`,"Cambiar de punto","Hoy, la otra semana o la fecha que quieras")}
-    ${fila("ir:renper","Corregir nombre","Si está mal escrito")}
-    ${a.baja?fila("quitarbaja","Quitar la baja","Vuelve a la lista como antes")+fila("ir:baja","Cambiar fecha de la baja",""):fila("ir:baja","Dar de baja","Ya no trabaja aquí")}
-    ${a.baja?"":fila("bk",a.bk?"Quitar de backup":"Pasar a backup",a.bk?"Vuelve a tener un punto fijo":"Cubre un punto distinto cada día")}
-    ${fila("ir:eliper","Eliminar","Quitarla de todas las listas","rj")}</div>`;
+    ${pr?`<div class="prg"><span>Desde el ${fdd(pr.d)} pasa a <b>${esc(pr.p||"ningún punto")}</b></span><button data-h="quitarprog">Quitar</button></div>`:""}<div class="mn">
+    ${a.bk||a.baja?"":fila(`ir:mover:${a.id}`,"Mover","A otro punto")}
+    ${fila("ir:editar","Editar","Nombre o punto")}
+    ${a.baja?fila("quitarbaja","Quitar baja","Vuelve a la lista"):fila("ir:baja","Baja","Ya no trabaja aquí")}
+    ${fila("ir:eliper","Eliminar","Se agregó por error","rj")}</div>`;
 }
 const alternarBk=q=>{
       /* Backup a fija: su punto es el último asignado hasta hoy (si no hay, el base). */
@@ -619,12 +621,15 @@ function accionHoja(h){
   if(k==="ir")return abrirH({tipo:x,pre:y!=null?Number(y):id,p:HOJA.p});
   if(k==="quitarbaja")return cambiar("Baja quitada",()=>quitarBaja(id));
   if(k==="quitarprog")return cambiar("Cambio programado quitado",()=>fijarTramos(a,tramosPto(a).filter(t=>t.d<=HOY_ISO)));
-  if(k==="bk")return cambiar(a.bk?"Volvió a la tabla principal":"Pasó a Backups",()=>alternarBk(a));
   if(k!=="ok")return;
   if(x==="mover"){const p=leePunto("mp"),f=cuando();if(!p)return toast("Elige el punto");if(f==="")return toast("Elige la fecha");
-    return cambiar(f==null?`Corregido: ${p}`:`${tit(a.nombre)} pasa a ${p} desde ${f===HOY_ISO?"hoy":"el "+fdd(f)}`,()=>{usaPunto(p);moverPersona(a,p,f)})}
-  if(x==="renper"){const n=limpio($("rn").value);if(!n)return toast("Escribe el nombre");if(AX.some(q=>q!==a&&!q.oculta&&norm(q.nombre)===norm(n)))return toast("Ya hay una persona con ese nombre");
-    return cambiar("Nombre corregido",()=>renombrarPersona(id,n))}
+    return cambiar(`${tit(a.nombre)} pasa a ${p} desde ${f===HOY_ISO?"hoy":"el "+fdd(f)}`,()=>{usaPunto(p);moverPersona(a,p,f)})}
+  if(x==="editar"){const n=limpio($("rn").value),bk=$("eb").checked,p=a.bk?"":leePunto("ep"),hoyP=puntoDe(a,HOY_ISO)||"",solo=$("es")&&$("es").checked;if(!n)return toast("Escribe el nombre");
+    if(!a.bk&&$("ep").value==="__nuevo"&&!p)return toast("Escribe el nombre del punto");
+    if(AX.some(q=>q!==a&&!q.oculta&&norm(q.nombre)===norm(n)))return toast("Ya hay una persona con ese nombre");
+    return cambiar("Cambios guardados",()=>{if(n!==a.nombre)renombrarPersona(id,n);
+      if(!a.bk&&p&&(solo||p!==hoyP)){usaPunto(p);if(solo)moverPersona(a,p,null);else{if(hoyP)DATOS.puntos[hoyP]=1;const l=tramosPto(a),v=histEn(l,HOY_ISO);if(l[0]===v)a.punto0=p;fijarTramos(a,l.map(q=>q===v?{...q,p}:q))}}
+      if(bk!==!!a.bk)alternarBk(a)})}
   if(x==="baja"){const f=$("bf2").value,m=$("bm2").value.trim();if(!f)return toast("Elige la fecha");return cambiar("Baja guardada",()=>darBaja(id,f,m))}
   if(x==="eliper")return cambiar("Persona eliminada",()=>{a.oculta=true});
   if(x==="renpto"){const p=HOJA.p,n0=limpio($("rn").value);if(!n0)return toast("Escribe el nombre");const n=PUNTOS.find(q=>q!==p&&norm(q)===norm(n0))||n0;if(n===p)return cerrarH();
@@ -805,8 +810,8 @@ document.addEventListener("click",e=>{
   const ec=e.target.closest("[data-edcom]");if(ec){HOJA=null;abrirH({tipo:"com",i:+ec.dataset.edcom});return}
   if(e.target.closest("[data-restoc]")){OCULTOS.length=0;pintar();return}
   const hz=e.target.closest("[data-h]");if(hz){accionHoja(hz.dataset.h);return}
-  /* Tocar un punto abre su hoja; si la persona no tiene punto, directo a elegirlo. */
-  const pb=e.target.closest("[data-pto]");if(pb){const id=Number(pb.dataset.pto),p=pb.dataset.p;HOJA=null;abrirH(p?{tipo:"punto",p,de:id}:{tipo:"mover",pre:id});return}
+  /* Tocar el punto abre el mismo menú que tocar el nombre. */
+  const pb=e.target.closest("[data-pto]");if(pb){const id=Number(pb.dataset.pto);HOJA={tipo:"nombre",pre:id};pintarHoja();$("hoja").scrollTop=0;return}
   const nm=e.target.closest("[data-nm]");if(nm){HOJA={tipo:"nombre",pre:Number(nm.dataset.nm)};$("hoja").scrollTop=0;pintarHoja();return}
   const hr=e.target.closest("[data-hor]");if(hr){HOJA={tipo:"hor",pre:Number(hr.dataset.hor),f:semVista().sem[0]};pintarHoja();return}
   const vi=e.target.closest("[data-vis]");if(vi&&!e.target.closest("select")){const[i,d]=vi.dataset.vis.split(":").map(Number),f=iso(ANIO,MES,d),v=(DATOS.visitas[f]??={});

@@ -395,3 +395,6 @@ button.vp{width:100%}.rsf[data-nm],.prev td[data-nm]{cursor:pointer}.rsf .ir{fon
 .toast{display:flex;align-items:center;gap:12px}.toast span{flex:1}.toast.acc2.on{pointer-events:auto}.toast button{color:#7FE0F2;font-weight:800;min-height:32px;padding:0 6px}
 /* Con una hoja abierta el aviso va arriba, para no tapar los botones. */
 .hoja.on~.toast{bottom:auto;top:12px}
+
+/* Menú de la persona o del punto: botones grandes, siempre en el mismo orden */
+.mn{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mn .fh{border:2px solid var(--line);border-radius:14px;min-height:72px;padding:12px 14px}.mn .fh>i{display:none}.mn .fh b{font-size:17px}.mn .fh.rj{border-color:#F3C9C4}
