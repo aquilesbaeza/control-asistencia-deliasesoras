@@ -372,3 +372,26 @@ button.chip{border:0;cursor:pointer;font-weight:800}
 .pop .pphd{display:grid;grid-template-columns:1fr 1fr;gap:6px}.pop .pphd .h3 select{font-size:12px!important;padding:4px 0!important}
 .pop .ppq{font:700 11px var(--f);color:#4B3590;background:#fff;border:1px solid #B9A8E3;border-radius:7px;padding:3px 9px;min-height:26px}
 .pop .ppn{font-size:10.5px;color:#6B6480}
+
+/* Personas y puntos: mismas filas, mismos botones y mismo orden en todas las hojas */
+[hidden]{display:none!important}
+.btn.pyp{width:100%;min-height:44px;font-size:14px;background:var(--teal)!important;color:#0A2F36}.btn.pyp svg{color:#0A2F36}
+button.vp{width:100%}.rsf[data-nm],.prev td[data-nm]{cursor:pointer}.rsf .ir{font-size:20px;color:var(--ink3)}
+#hoja{display:flex;flex-direction:column;gap:12px}#hoja>.asa{margin-bottom:0;flex:none}#hoja>*{flex-shrink:0}
+#hoja .campo input,#hoja .campo select{min-height:48px;font-size:16px;border-radius:12px}
+.volv{align-self:flex-start;min-height:32px;font-size:14px;font-weight:700;color:#0B6A7D}
+.fhs{display:flex;flex-direction:column}
+.fh{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:9px 4px;text-align:left;border-bottom:1px solid var(--line)}
+.fh span{flex:1;min-width:0}.fh b{display:block;font-size:15.5px;font-weight:700;line-height:1.25}.fh small{display:block;font-size:13px;color:var(--gris);line-height:1.3}
+.fh>i{font-style:normal;font-size:20px;color:var(--ink3)}.fh.rj b{color:#B3261E}.fh.gris b{color:#7D878C;font-weight:600}
+.fh.mas{background:var(--teal-soft);border-radius:12px;border:0;padding-inline:12px;margin-bottom:4px}.fh.mas b{color:#0B4F5D}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:#E3ECEF;border-radius:12px;padding:4px}.tabs button{min-height:40px;border-radius:9px;font-weight:700;font-size:15px;color:var(--gris)}.tabs [aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,40,50,.2)}
+.ops{display:flex;flex-direction:column}.op{display:flex;align-items:center;gap:12px;min-height:50px;padding:6px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+.op>input[type=radio],.op>input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:#0B7A8E}.op span{flex:1;min-width:0}.op b{display:block;font-size:15px;font-weight:700}.op small{display:block;font-size:13px;color:var(--gris)}
+#hoja .op input[type=date]{width:150px;flex:none;font-size:15px;font-weight:600;padding:8px;border:2px solid var(--line);border-radius:10px;background:#fff}
+#hoja .anc{align-self:stretch;min-height:48px;font-size:16px;border-radius:12px}
+.prg{display:flex;align-items:center;gap:10px;background:var(--teal-soft);border-radius:12px;padding:10px 12px;font-size:14px}.prg span{flex:1}.prg button{font-weight:800;color:#0B4F5D;min-height:36px;padding:0 6px}
+.eli summary{cursor:pointer;padding:14px 4px;font-size:14px;font-weight:700;color:var(--gris)}
+.toast{display:flex;align-items:center;gap:12px}.toast span{flex:1}.toast.acc2.on{pointer-events:auto}.toast button{color:#7FE0F2;font-weight:800;min-height:32px;padding:0 6px}
+/* Con una hoja abierta el aviso va arriba, para no tapar los botones. */
+.hoja.on~.toast{bottom:auto;top:12px}
