@@ -405,3 +405,8 @@ button.vp{width:100%}.rsf[data-nm],.prev td[data-nm]{cursor:pointer}.rsf .ir{fon
 .cu{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.cu input{position:absolute;opacity:0}.cu span{display:grid;place-items:center;min-height:48px;border-radius:12px;border:2px solid var(--line);font-size:14.5px;font-weight:700;cursor:pointer}.cu input:checked+span{background:var(--teal-soft);border-color:#0B7A8E}.cu input:focus-visible+span{outline:3px solid var(--teal)}
 #hoja #mf{width:100%;min-height:48px;border:2px solid var(--line);border-radius:12px;background:#fff;padding:8px 12px;font-weight:700;font-size:16px}
 .ant{display:flex;flex-wrap:wrap;gap:8px}.ant button{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:10px;border:2px solid var(--line);font-size:14px;font-weight:700}.ant i{font-style:normal;color:#C5221F;font-weight:800}.ant [aria-pressed="true"]{opacity:.45;text-decoration:line-through}
+/* + verde agrega, basurero rojo elimina */
+.ic{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#fff}.ic.mas{background:#1E7B3A;font-size:24px;font-weight:700;line-height:1}.ic.bas{background:#C5221F}.ic svg{width:21px;height:21px}
+.btn.anc.vd{background:#1E7B3A!important}.scroll>.bq{flex:none;min-height:42px}
+/* En la lista (hoja alta) el aviso va abajo, para no tapar las pestañas ni la ✕ de cerrar. */
+.hoja.on:has(#lq)~.toast{top:auto;bottom:14px}
