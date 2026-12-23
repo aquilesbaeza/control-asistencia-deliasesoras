@@ -1,6 +1,6 @@
 /** Arma lo que va en cada Excel y lo descarga. El formato lo pone lib/excel.ts. */
 import type { EntradaExcel, EntradaSemana } from "../excel";
-import { DIAS, MESES, S, antes, avisos, backups, cambios, delMes, dia, diasMes, dow, estatus, feriado, hcorta, horarioSemana, marca, mesDe, nombreX, porZona, puntoDe, puntosEntre, referencia, secciones, semana, tarde, titulo, tituloMes, visitada, type Persona } from "./datos";
+import { DIAS, MESES, S, antes, avisos, backups, cambios, delMes, dia, diasMes, dow, estatus, feriado, hcorta, horarioSemana, marca, mesDe, nombreX, porZona, puntoDe, referencia, secciones, semana, tarde, titulo, tituloMes, visitada, type Persona } from "./datos";
 
 export function datosSemana(): EntradaSemana & { tipo: string } {
   const sem = semana(S.sel), lista = delMes(mesDe(S.sel)), ref = referencia(sem), zonas = porZona(lista, ref);
@@ -13,7 +13,7 @@ export function datosSemana(): EntradaSemana & { tipo: string } {
     tipo: "semana",
     titulo: `Marcas ${dia(sem[0])}–${dia(fin)} ${MESES[+fin.slice(5, 7) - 1].slice(0, 3).toLowerCase()} ${S.sel.slice(0, 4)}`,
     dias: sem.map((f, i) => `${DIAS[i]} ${dia(f)}`),
-    filas: zonas.map(({ a, zona }) => { const ps = puntosEntre(a, sem[0], fin); return { ...fila(a), zona, punto: ps.length > 1 ? ps.filter(Boolean).join(" → ") : puntoDe(a, ref) }; }),
+    filas: zonas.map(({ a, zona }) => ({ ...fila(a), zona, punto: puntoDe(a, ref) })),
     fer: sem.map(feriado),
     bk: backups(lista).map((a) => ({ ...fila(a), puntos: sem.map((f) => puntoDe(a, f)) })),
     avisos: avisos([...zonas.map((x) => x.a), ...backups(lista)], sem),
@@ -22,17 +22,17 @@ export function datosSemana(): EntradaSemana & { tipo: string } {
 }
 
 export function datosMes(): EntradaExcel {
-  const ym = mesDe(S.sel), ds = diasMes(ym), lista = delMes(ym), zonas = porZona(lista, referencia(ds)), bk = backups(lista);
-  const ptos = (a: Persona) => puntosEntre(a, ds[0], ds[ds.length - 1]).filter(Boolean).join(" / "), cod = (a: Persona) => ds.map((f) => estatus(a, f) || null);
+  const ym = mesDe(S.sel), ds = diasMes(ym), lista = delMes(ym), ref = referencia(ds), zonas = porZona(lista, ref), bk = backups(lista);
+  const cod = (a: Persona) => ds.map((f) => estatus(a, f) || null);
   return {
     titulo: tituloMes(S.sel),
     diasMes: ds.length,
     letras: ds.map((f) => ["D", "L", "K", "M", "J", "V", "S"][dow(f)]),
-    filas: zonas.map(({ a, zona }) => ({ zona, punto: ptos(a), nombre: nombreX(a), codigos: cod(a) })),
+    filas: zonas.map(({ a, zona }) => ({ zona, punto: puntoDe(a, ref), nombre: nombreX(a), codigos: cod(a) })),
     bk: bk.map((a) => ({ nombre: a.nombre, codigos: cod(a), puntos: ds.map((f) => puntoDe(a, f)) })),
     visitas: {
       dias: ds.map((f) => DIAS[(dow(f) + 6) % 7]),
-      filas: zonas.map(({ a, zona }) => ({ zona, punto: ptos(a), nombre: titulo(a.nombre), dias: ds.map((f) => visitada(a, f)) })),
+      filas: zonas.map(({ a, zona }) => ({ zona, punto: puntoDe(a, ref), nombre: titulo(a.nombre), dias: ds.map((f) => visitada(a, f)) })),
       bk: bk.map((a) => ({ nombre: titulo(a.nombre), puntos: ds.map((f) => puntoDe(a, f)), dias: ds.map((f) => visitada(a, f)) })),
     },
     secciones: secciones(ym).filter((s) => s.filas.length).map(({ titulo, color, cab, filas, gris }) => ({ titulo, color, cab, filas, gris })),

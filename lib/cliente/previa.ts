@@ -1,5 +1,5 @@
 /** Reporte: las tres hojas de Excel tal como van a salir, con los colores de la plantilla. Todo se corrige tocándolo ahí mismo. */
-import { DIAS, ESTATUS, S, antes, backups, delMes, dia, diasMes, dow, estatus, feriado, hcorta, horarioSemana, marca, mesDe, nombreX, porZona, puntoDe, puntosEntre, referencia, secciones, semana, tarde, titulo, tituloMes, visitada, type Persona } from "./datos";
+import { DIAS, ESTATUS, S, antes, backups, delMes, dia, diasMes, dow, estatus, feriado, hcorta, horarioSemana, marca, mesDe, nombreX, notas, porZona, puntoDe, referencia, secciones, semana, tarde, titulo, tituloMes, visitada, type Persona } from "./datos";
 import { datosSemana } from "./exportar";
 import { ED, I, campo, editando, esc, llave, puntoDia } from "./vistas";
 
@@ -29,9 +29,9 @@ function mes(b: boolean) {
   /** Tocar un renglón abre lo que lo produce: el día en la tabla, o la fecha de la baja o del ingreso. */
   const toca = (k: string, f: string[], id?: number) => id == null ? "" : k === "baja" || k === "ing" ? `data-alta="${k}:${id}"` : `data-celda="${id}:${d(k === "aus" ? f[3] : f[2])}"`;
   if (b) return bk.length ? tabla(w("cb"), cab(true), bk.map((a) => `<tr ${llave(a, ref)}>${celN(a, a.nombre, 'colspan="2"')}${ds.map((f) => cel(a, f, estatus(a, f) === 1 ? esc(puntoDe(a, f)) : "")).join("")}${tot(a)}</tr>`).join(""), "bk") : '<p class="nada">Sin backups</p>';
-  return tabla(w("cd"), cab(false), filas(lista, ref, ds.length + 7, (a) => `<tr ${llave(a, ref)}>${celP(a, puntosEntre(a, ds[0], ds[ds.length - 1]).filter(Boolean).join(" / "))}${celN(a, nombreX(a))}${ds.map((f) => cel(a, f)).join("")}${tot(a)}</tr>`)) +
+  return tabla(w("cd"), cab(false), filas(lista, ref, ds.length + 7, (a) => `<tr ${llave(a, ref)}>${celP(a, puntoDe(a, ref))}${celN(a, nombreX(a))}${ds.map((f) => cel(a, f)).join("")}${tot(a)}</tr>`)) +
     n.filter((s) => s.filas.length && s.clave !== "com").map((s) => seccion(s.titulo, s.color, s.cab, s.filas, (i) => toca(s.clave, s.filas[i], s.ids[i]), "", s.gris)).join("") +
-    seccion("Comentarios", "E3ECEF", ["Comentario"], n[n.length - 1].filas, (i) => `data-com="${i}"`, `<form class="com" id="fcom"><input id="com" autocomplete="off" placeholder="Agregar comentario" aria-label="Agregar comentario"><button class="ic mas" aria-label="Agregar comentario">${I.mas}</button></form>`);
+    seccion("Comentarios", "E3ECEF", ["Comentario"], n[n.length - 1].filas, (i) => (i < notas(ym).coms.length ? `data-com="${i}"` : ""), `<form class="com" id="fcom"><input id="com" autocomplete="off" placeholder="Agregar comentario" aria-label="Agregar comentario"><button class="ic mas" aria-label="Agregar comentario">${I.mas}</button></form>`);
 }
 
 /* ---------- Marcas de la semana ---------- */
@@ -45,7 +45,7 @@ function sem() {
   const hor = (a: Persona, r = "") => { const h = horarioSemana(a, s[0]); return [h.e, h.s].map((t) => `<td${r}><button data-hor="${a.id}">${hcorta(t) || "—"}</button></td>`).join(""); };
   const cab = (b: boolean) => `<tr>${b ? '<th colspan="2" rowspan="2" class="cx osc">Nombre</th>' : '<th rowspan="2" class="cp osc">Punto</th><th rowspan="2" class="cx osc">Nombre</th>'}<th colspan="2">Horario</th>${s.map((f, i) => `<th colspan="2" class="${feriado(f) ? "fer" : ""}${f === S.hoy ? " hoy" : ""}">${DIAS[i]} ${dia(f)}</th>`).join("")}</tr><tr class="r2">${["", ...s].map((f) => `<th class="${f && feriado(f) ? "fer" : ""}">Entrada</th><th class="${f && feriado(f) ? "fer" : ""}">Salida</th>`).join("")}</tr>`;
   const w = ["cp", "cn", ...Array(16).fill("ch2")];
-  return tabla(w, cab(false), filas(lista, ref, 18, (a) => { const ps = puntosEntre(a, s[0], s[6]); return `<tr ${llave(a, ref)}>${celP(a, ps.length > 1 ? ps.filter(Boolean).join(" → ") : puntoDe(a, ref))}${celN(a, titulo(a.nombre))}${hor(a)}${s.map((f) => cel(a, f)).join("")}</tr>`; })) +
+  return tabla(w, cab(false), filas(lista, ref, 18, (a) => `<tr ${llave(a, ref)}>${celP(a, puntoDe(a, ref))}${celN(a, titulo(a.nombre))}${hor(a)}${s.map((f) => cel(a, f)).join("")}</tr>`)) +
     (bk.length ? `<h2 class="xt">Backups</h2>${tabla(w, cab(true), bk.map((a) => `<tr ${llave(a, ref)}>${celN(a, titulo(a.nombre), 'colspan="2" rowspan="2"')}${hor(a, ' rowspan="2"')}${s.map((f) => `<td colspan="2" class="pp">${puntoDia(a, f)}</td>`).join("")}</tr><tr ${llave(a, ref)}>${s.map((f) => cel(a, f)).join("")}</tr>`).join(""))}` : "") +
     (x.avisos!.length ? seccion("Tardías y salidas anticipadas", "F6B9A2", ["Nombre", "Día", "Comentario"], x.avisos!, () => "") : "") +
     (x.cambios!.length ? seccion("Cambios de la semana", "E3ECEF", ["Cambio"], x.cambios!.map((t) => [t]), () => "") : "");
@@ -57,7 +57,7 @@ function vis() {
   const dias = (a: Persona) => ds.map((f) => { const v = visitada(a, f), do_ = dow(f) === 0; return `<td class="d${v ? " si" : do_ ? " s4" : ""}${lu(f)}" data-v="${a.id}:${f}" role="button" aria-pressed="${v}" aria-label="${esc(titulo(a.nombre))}, día ${dia(f)}">${do_ ? "Libre" : a.bk ? esc(puntoDe(a, f)) : ""}</td>`; }).join("") + `<td class="t">${ds.filter((f) => visitada(a, f)).length}</td>`;
   const cab = (b: boolean) => `<tr>${b ? '<th colspan="2" rowspan="2" class="cx osc">Nombre</th>' : '<th rowspan="2" class="cp osc">Punto</th><th rowspan="2" class="cx osc">Nombre</th>'}${ds.map((f) => `<th class="${f === S.hoy ? "hoy" : ""}${lu(f)}">${DIAS[(dow(f) + 6) % 7]}</th>`).join("")}<th rowspan="2" class="osc">Total</th></tr><tr class="r2">${ds.map((f) => `<th class="${lu(f)}">${dia(f)}</th>`).join("")}</tr>`;
   const w = (c: string) => ["cp", "cn", ...ds.map(() => c), "ct"];
-  return tabla(w("cv"), cab(false), filas(lista, ref, ds.length + 3, (a) => `<tr ${llave(a, ref)}>${celP(a, puntosEntre(a, ds[0], ds[ds.length - 1]).filter(Boolean).join(" / "))}${celN(a, titulo(a.nombre))}${dias(a)}</tr>`)) +
+  return tabla(w("cv"), cab(false), filas(lista, ref, ds.length + 3, (a) => `<tr ${llave(a, ref)}>${celP(a, puntoDe(a, ref))}${celN(a, titulo(a.nombre))}${dias(a)}</tr>`)) +
     (bk.length ? `<h2 class="xt">Backups</h2>${tabla(w("cb"), cab(true), bk.map((a) => `<tr ${llave(a, ref)}>${celN(a, titulo(a.nombre), 'colspan="2"')}${dias(a)}</tr>`).join(""), "bk")}` : "");
 }
 

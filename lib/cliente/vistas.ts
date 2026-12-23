@@ -1,5 +1,5 @@
 /** Pantallas: devuelven HTML a partir de los datos. En la compu, tablas; en el celular, una lista del día elegido. */
-import { DIAS, ESTATUS, S, antes, backups, delMes, dia, diasMes, dow, estatus, feriado, hcorta, horarioDia, horarioSemana, marca, MESES, mesDe, norm, porZona, puntoDe, puntos, puntosEntre, referencia, semana, tarde, titulo, tituloMes, visitada, type Persona } from "./datos";
+import { DIAS, ESTATUS, S, antes, backups, delMes, dia, diasMes, dow, estatus, feriado, hcorta, horarioDia, horarioSemana, marca, MESES, mesDe, norm, porZona, puntoDe, puntos, referencia, semana, tarde, titulo, tituloMes, visitada, type Persona } from "./datos";
 import { reporte } from "./previa";
 
 export const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -27,8 +27,8 @@ export const llave = (a: Persona, f: string) => `data-q="${esc(norm(a.nombre + "
 const activas = (fs: string[]) => delMes(mesDe(S.sel)).filter((a) => !(a.baja && a.baja <= S.hoy && fs[fs.length - 1] >= S.hoy));
 const opciones = (v: string) => `<option value="">Sin punto</option>${puntos().map((p) => `<option ${p === v ? "selected" : ""}>${esc(p)}</option>`).join("")}<option value="__nuevo">+ Punto nuevo</option>`;
 export const puntoDia = (a: Persona, f: string) => { const p = puntoDe(a, f); return `<label class="pd${p ? "" : " vacio"}"><span>${esc(p ? titulo(p) : "Punto")}</span><select data-pd="${a.id}:${f}" aria-label="Punto de ${esc(titulo(a.nombre))}, día ${dia(f)}">${opciones(p)}</select></label>`; };
-const quien = (a: Persona, f: string, pts: string[] = []) => {
-  const p = pts.length > 1 ? pts.filter(Boolean).join(" → ") : puntoDe(a, f);
+const quien = (a: Persona, f: string) => {
+  const p = puntoDe(a, f);
   return `<button class="nom" data-nm="${a.id}">${esc(titulo(a.nombre))}</button>${!a.bk ? `<button class="pto" data-pto="${a.id}">${p ? esc(p) : "Sin punto"}</button>` : ""}`;
 };
 
@@ -73,7 +73,7 @@ function marcas() {
   if (!ancha()) return `${tira()}<div class="lista">${grupos(lista, S.sel, (a) => `<div class="fp" ${llave(a, S.sel)}><div class="q">${quien(a, S.sel)}${a.bk ? puntoDia(a, S.sel) : ""}</div><div class="h">${dia1(a, S.sel, "button")}</div></div>`, (t) => `<h2 class="z">${t}</h2>`)}</div>`;
   const fila = (a: Persona) => {
     const h = horarioSemana(a, s[0]), r = a.bk ? ' rowspan="2"' : "";
-    return `<tr ${llave(a, ref)}><th scope="row"${r}>${quien(a, ref, puntosEntre(a, s[0], s[6]))}</th><td class="hr"${r}><button data-hor="${a.id}">${h.e ? `${hcorta(h.e)}–${hcorta(h.s)}` : "Horario"}</button></td>${s.map((f) => dia1(a, f, "td")).join("")}</tr>${a.bk ? `<tr class="b2" ${llave(a, ref)}>${s.map((f) => `<td colspan="2" class="${f === S.hoy ? "hoy" : ""}">${puntoDia(a, f)}</td>`).join("")}</tr>` : ""}`;
+    return `<tr ${llave(a, ref)}><th scope="row"${r}>${quien(a, ref)}</th><td class="hr"${r}><button data-hor="${a.id}">${h.e ? `${hcorta(h.e)}–${hcorta(h.s)}` : "Horario"}</button></td>${s.map((f) => dia1(a, f, "td")).join("")}</tr>${a.bk ? `<tr class="b2" ${llave(a, ref)}>${s.map((f) => `<td colspan="2" class="${f === S.hoy ? "hoy" : ""}">${puntoDia(a, f)}</td>`).join("")}</tr>` : ""}`;
   };
   return `<div class="tw"><table class="sem"><colgroup><col class="cn"><col class="ch">${"<col><col>".repeat(7)}</colgroup><thead><tr><th></th><th class="hr">Horario</th>${s.map((f, i) => `<th colspan="2" class="${f === S.hoy ? "hoy" : ""}${feriado(f) ? " fer" : ""}">${DIAS[i]} <b>${dia(f)}</b><small><span>Entra</span><span>Sale</span></small></th>`).join("")}</tr></thead><tbody>${grupos(lista, ref, fila, (t) => `<tr class="z"><th colspan="16">${t}</th></tr>`)}</tbody></table></div>`;
 }
