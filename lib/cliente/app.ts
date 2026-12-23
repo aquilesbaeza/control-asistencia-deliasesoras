@@ -1,8 +1,8 @@
 /** Une todo: pinta, escucha clics y teclado, y guarda. */
-import { ESTATUS, S, alternarVisita, dia, estatus, hcorta, leerHora, marca, mas, masMes, notas, mesDe, persona, ponEstatus, ponHoy, ponMarca, ponPuntoDia, ponTramo, puntoDe, puntosAlDia, referencia, semana, tramoEstatus, DIAS, dow, type Datos } from "./datos";
+import { ESTATUS, S, alternarVisita, dia, estatus, hcorta, leerHora, marca, mas, masMes, notas, mesDe, persona, ponAsistencia, ponEstatus, ponHoy, ponMarca, ponPuntoDia, ponTramo, puntoDe, puntosAlDia, referencia, semana, titulo, tramoEstatus, DIAS, dow, type Datos } from "./datos";
 import { cargar, fundir, guardar, sinGuardar, traer } from "./guardado";
 import { descargar } from "./exportar";
-import { ED, ancha, filtrar, pantalla } from "./vistas";
+import { ED, ancha, filtrar, pantalla, puntoDia } from "./vistas";
 import * as hoja from "./hojas";
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
@@ -10,16 +10,16 @@ let listo = false, claveVista = "";
 
 /* ---------- Pintar conservando desplazamiento, cursor y foco ---------- */
 function pintar() {
-  const q = $("q"), foco = document.activeElement === q && q, cur = foco ? [q.selectionStart, q.selectionEnd] : null, ro = [...document.querySelectorAll(".tw, main")].map((x) => [x.scrollLeft, x.scrollTop]);
-  const clave = `${S.vista}|${S.vista === "marcas" ? semana(S.sel)[0] : mesDe(S.sel)}|${ancha()}`, igual = clave === claveVista;
+  const q = $("q"), foco = document.activeElement === q && q, cur = foco ? [q.selectionStart, q.selectionEnd] : null, ro = [...document.querySelectorAll(".tw, .lienzo, main")].map((x) => [x.scrollLeft, x.scrollTop]);
+  const clave = `${S.vista}|${S.vista === "reporte" ? S.hoja : ""}|${S.vista === "marcas" || (S.vista === "reporte" && S.hoja === "sem") ? semana(S.sel)[0] : mesDe(S.sel)}|${ancha()}`, igual = clave === claveVista;
   $("app").innerHTML = pantalla();
-  if (igual) [...document.querySelectorAll(".tw, main")].forEach((x, i) => { if (ro[i]) [x.scrollLeft, x.scrollTop] = ro[i]; });
+  if (igual) [...document.querySelectorAll(".tw, .lienzo, main")].forEach((x, i) => { if (ro[i]) [x.scrollLeft, x.scrollTop] = ro[i]; });
   else {
     claveVista = clave;
     $("main").classList.add("entra");
     // El reporte abre con hoy al borde derecho: a la vista quedan los días ya trabajados.
-    const t = document.querySelector<HTMLElement>(".trep"), h = t?.querySelector<HTMLElement>("thead .hoy");
-    if (t && h) t.scrollLeft = h.offsetLeft + h.offsetWidth - t.clientWidth;
+    const t = document.querySelector<HTMLElement>(".lienzo"), h = t?.querySelector<HTMLElement>("thead .hoy");
+    if (t && h) t.scrollLeft = h.offsetLeft + h.offsetWidth * (S.hoja === "sem" ? 1 : 2) - t.clientWidth;
   }
   filtrar();
   if (cur) { $("q").focus(); $("q").setSelectionRange(cur[0], cur[1]); }
@@ -60,14 +60,28 @@ function editar(id: number, f: string, k: "e" | "s", busca = false) {
   const i = $("hora");
   i?.focus();
   i?.select();
-  i?.scrollIntoView({ block: ancha() ? "nearest" : "center", inline: "nearest" });
+  (i ?? document.querySelector(".lienzo .sel"))?.scrollIntoView({ block: ancha() ? "nearest" : "center", inline: "nearest" });
   ponerMenu();
 }
 const cerrarEd = () => { ED.on = false; tramo = null; };
+/** En la hoja del mes las horas se escriben en el menú, porque la celda solo lleva el color. */
+const enMes = () => S.vista === "reporte" && S.hoja === "mes";
+function confirmarMenu(): boolean {
+  const a = persona(ED.id), nuevo: ["e" | "s", string | null][] = [];
+  for (const k of ["e", "s"] as const) {
+    const i = $("m" + k), t = i.value.trim();
+    if (t === hcorta(marca(a, ED.f)?.[k])) continue;
+    const h = t ? leerHora(t, k) : null;
+    if (t && !h) { i.classList.add("mal"); i.focus(); avisar("Hora no válida"); return false; }
+    nuevo.push([k, h]);
+  }
+  if (nuevo.length) cambiar("Guardado", () => nuevo.forEach(([k, h]) => ponMarca(a, ED.f, k, h)));
+  return true;
+}
 /** Guarda lo escrito. false = la hora no se entiende y sigue abierta. */
 function confirmarHora(): boolean {
   const i = $("hora"), a = persona(ED.id);
-  if (!i) return true;
+  if (!i) return !$("me") || confirmarMenu();
   const t = i.value.trim(), antes = marca(a, ED.f)?.[ED.k];
   if (t === hcorta(antes)) return true;
   const h = t ? leerHora(t, ED.k) : null;
@@ -92,7 +106,7 @@ function estado(c: number) {
   const { id, f, busca } = ED, a = persona(id);
   if (c === 3 || c === 5) { cambiar(ESTATUS[c], () => ponEstatus(a, f, c)); tramo = { c, d: [f, f] }; pintarMenu(); return; }
   cerrarEd();
-  cambiar(c ? ESTATUS[c] : "En blanco", () => ponEstatus(a, f, c));
+  cambiar(c ? ESTATUS[c] : "En blanco", () => (c === 1 ? ponAsistencia(a, f) : ponEstatus(a, f, c)));
   if (busca) volverABuscar();
 }
 function pintarMenu() {
@@ -101,7 +115,11 @@ function pintarMenu() {
   m.inert = !ED.on;
   if (!ED.on) return;
   const a = persona(ED.id), c = estatus(a, ED.f);
-  m.innerHTML = `<div class="ests">${[2, 3, 4, 5].map((x) => `<button class="s${x}" data-est="${x}" aria-pressed="${c === x && !marca(a, ED.f)}">${ESTATUS[x]}</button>`).join("")}</div>${tramo ? `<div class="ran"><label>Del<input type="date" id="d1" value="${tramo.d[0]}"></label><label>Hasta<input type="date" id="d2" value="${tramo.d[1]}"></label></div>` : ""}<div class="pie"><button data-est="0">Dejar en blanco</button><button data-hd>Horario del ${DIAS[(dow(ED.f) + 6) % 7].toLowerCase()} ${dia(ED.f)}</button></div>`;
+  const hm = (k: "e" | "s") => `<label>${k === "e" ? "Entrada" : "Salida"}<input id="m${k}" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" value="${hcorta(marca(a, ED.f)?.[k])}"></label>`;
+  const cab = enMes() ? `<div class="mcab"><b></b><span>${DIAS[(dow(ED.f) + 6) % 7]} ${dia(ED.f)}</span></div><div class="ran">${hm("e")}${hm("s")}</div>${a.bk ? `<div class="mpd">${puntoDia(a, ED.f)}</div>` : ""}` : "";
+  m.innerHTML = `${cab}<div class="ests${cab ? " cinco" : ""}">${(cab ? [1, 2, 3, 4, 5] : [2, 3, 4, 5]).map((x) => `<button class="s${x}" data-est="${x}" aria-pressed="${c === x && (x === 1 || !marca(a, ED.f))}">${ESTATUS[x]}</button>`).join("")}</div>${tramo ? `<div class="ran"><label>Del<input type="date" id="d1" value="${tramo.d[0]}"></label><label>Hasta<input type="date" id="d2" value="${tramo.d[1]}"></label></div>` : ""}<div class="pie"><button data-est="0">Dejar en blanco</button><button data-hd>Horario del ${DIAS[(dow(ED.f) + 6) % 7].toLowerCase()} ${dia(ED.f)}</button></div>`;
+  const n = m.querySelector(".mcab b");
+  if (n) n.textContent = titulo(a.nombre);
   ponerMenu();
 }
 /** En la compu sale al lado del día, sin tapar a la persona de abajo. En el celular queda fijo sobre el teclado (CSS). */
@@ -117,7 +135,7 @@ function ponerMenu() {
 /* ---------- Moverse en el tiempo ---------- */
 function irA(f: string) { S.sel = f; pintar(); }
 function periodo(n: number) {
-  if (S.vista === "reporte" || (S.vista === "visitas" && ancha())) { const f = masMes(S.sel, n); return irA(mesDe(f) === mesDe(S.hoy) ? S.hoy : f); }
+  if ((S.vista === "reporte" && S.hoja !== "sem") || (S.vista === "visitas" && ancha())) { const f = masMes(S.sel, n); return irA(mesDe(f) === mesDe(S.hoy) ? S.hoy : f); }
   const s = semana(mas(S.sel, 7 * n));
   irA(s.includes(S.hoy) ? S.hoy : ancha() ? s[0] : mas(S.sel, 7 * n));
 }
@@ -136,14 +154,17 @@ function clic(e: MouseEvent) {
   // Clic fuera de lo que se escribe: primero se guarda.
   if (ED.on) { if (!confirmarHora()) return; cerrarEd(); if (!t.closest("[data-c]")) pintar(); }
   if ((x = de("data-c"))) { const [id, f, k] = v(x, "c")!.split(":"); if (f !== S.sel) S.sel = f; return editar(+id, f, k as "e" | "s"); }
-  if ((x = de("data-v"))) { const [id, f] = v(x, "v")!.split(":"); x.setAttribute("aria-pressed", String(alternarVisita(persona(id), f))); return void subir(); }
+  if ((x = de("data-v"))) { const [id, f] = v(x, "v")!.split(":"); x.setAttribute("aria-pressed", String(alternarVisita(persona(id), f))); if (S.vista === "reporte") pintar(); return void subir(); }
   if ((x = de("data-nm"))) return hoja.abrir({ t: "persona", id: +v(x, "nm")! });
   if ((x = de("data-pto"))) { const id = +v(x, "pto")!, p = puntoDe(persona(id), S.vista === "marcas" && ancha() ? referencia(semana(S.sel)) : S.sel); return hoja.abrir(p ? { t: "punto", id, p } : { t: "mover", id }); }
   if ((x = de("data-hor"))) return hoja.abrir({ t: "horario", id: +v(x, "hor")! });
   if ((x = de("data-dia"))) return irA(v(x, "dia")!);
   if ((x = de("data-mover"))) return periodo(+v(x, "mover")!);
   if ((x = de("data-ir"))) { S.vista = v(x, "ir") as typeof S.vista; pintar(); if (matchMedia("(hover: hover)").matches && S.vista === "marcas") $("q").focus(); return void ponerAlDia(); }
-  if ((x = de("data-qc"))) return cambiar("Comentario eliminado", () => { notas(mesDe(S.sel)).coms.splice(+v(x, "qc")!, 1); });
+  if ((x = de("data-hoja"))) { S.hoja = v(x, "hoja") as typeof S.hoja; if (S.hoja === "sem" && mesDe(S.sel) === mesDe(S.hoy)) S.sel = S.hoy; return pintar(); }
+  if ((x = de("data-celda"))) { const [id, f] = v(x, "celda")!.split(":"); return editar(+id, f, "e"); }
+  if ((x = de("data-alta"))) { const [k, id] = v(x, "alta")!.split(":"); return hoja.abrir({ t: k === "baja" ? "baja" : "ingreso", id: +id }); }
+  if ((x = de("data-com"))) { const i = v(x, "com")!; return hoja.abrir({ t: "comentario", f: i, p: notas(mesDe(S.sel)).coms[+i] }); }
   if (t.id === "irfecha") { try { $("irfecha").showPicker(); } catch { /* el navegador abre su propio calendario */ } return; }
   if ((x = de("data-act"))) {
     const k = v(x, "act")!;
@@ -164,6 +185,15 @@ function tecla(e: KeyboardEvent) {
       moverEd(e.key, e.shiftKey);
     }
     return;
+  }
+  if (ED.on && enMes() && !t.closest("#hoja")) {
+    if (e.key === "Enter" && (t.id === "me" || t.id === "ms")) { e.preventDefault(); if (confirmarHora()) { cerrarEd(); pintar(); } return; }
+    if (t.matches("input, select, button")) return;
+    // Con teclado: las flechas mueven la celda y las letras ponen el estatus.
+    const c = { a: 2, i: 3, l: 4, v: 5 }[e.key.toLowerCase()], paso = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (c) { e.preventDefault(); return estado(c); }
+    if (paso) { e.preventDefault(); const f = mas(ED.f, paso); if (mesDe(f) === mesDe(ED.f)) { S.sel = f; editar(ED.id, f, "e"); } return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); return moverEd(e.key, false); }
   }
   if (t.id === "q" && e.key === "Enter") {
     e.preventDefault();

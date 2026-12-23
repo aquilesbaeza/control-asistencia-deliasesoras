@@ -46,6 +46,8 @@ export const S = {
   sel: "",
   vista: "marcas" as "marcas" | "visitas" | "reporte",
   q: "",
+  /** Hoja de Excel que se ve en Reporte. */
+  hoja: "mes" as "mes" | "sem" | "vis",
 };
 
 /* ---------- Fechas (siempre texto AAAA-MM-DD) ---------- */
@@ -114,6 +116,8 @@ export const ponMarca = (a: Persona, f: string, k: "e" | "s", h: string | null) 
 };
 /** Un estatus borra las marcas de ese día. 0 deja el día en blanco. */
 export const ponEstatus = (a: Persona, f: string, c: number) => { delete S.datos.marcas[f]?.[a.id]; (S.datos.est[f] ??= {})[a.id] = c; };
+/** Asistencia sin hora: solo cuando ese día no hay marca. */
+export const ponAsistencia = (a: Persona, f: string) => { const e = (S.datos.est[f] ??= {}); if (marca(a, f)) delete e[a.id]; else e[a.id] = 1; };
 /** Tramo seguido de un mismo estatus alrededor de un día (vacaciones, incapacidad). */
 export const tramoEstatus = (a: Persona, f: string, c: number) => {
   const es = (x: string) => S.datos.est[x]?.[a.id] === c;
@@ -225,7 +229,14 @@ export const agregar = (nombre: string, punto: string, ingreso: string, bk: bool
   notas(mesDe(ingreso)).ingresos.push({ n: nombreX(persona(id)), d: dia(ingreso), p: punto, id });
 };
 export const quitarBaja = (a: Persona) => { delete a.baja; Object.values(S.datos.notas).forEach((n) => { n.bajas = (n.bajas || []).filter((b) => b.id !== a.id); }); };
-export const darBaja = (a: Persona, f: string) => { quitarBaja(a); notas(mesDe(f)).bajas.push({ id: a.id, n: a.nombre, p: puntoDe(a, f), d: dia(f), m: "" }); a.baja = f; };
+export const darBaja = (a: Persona, f: string, motivo = "") => { quitarBaja(a); notas(mesDe(f)).bajas.push({ id: a.id, n: a.nombre, p: puntoDe(a, f), d: dia(f), m: motivo }); a.baja = f; };
+export const motivoBaja = (a: Persona) => Object.values(S.datos.notas).flatMap((n) => n.bajas || []).find((b) => b.id === a.id)?.m || "";
+export const cambiarIngreso = (a: Persona, f: string) => {
+  const n = Object.values(S.datos.notas), x = n.flatMap((m) => m.ingresos || []).find((b) => b.id === a.id);
+  n.forEach((m) => { m.ingresos = (m.ingresos || []).filter((b) => b.id !== a.id); });
+  notas(mesDe(f)).ingresos.push({ id: a.id, n: nombreX(a), p: x?.p ?? a.punto, d: dia(f) });
+  a.ingreso = f;
+};
 export const renombrar = (a: Persona, n: string) => { a.nombre = n; Object.values(S.datos.notas).forEach((m) => { (m.bajas || []).forEach((b) => { if (b.id === a.id) b.n = n; }); (m.ingresos || []).forEach((b) => { if (b.id === a.id) b.n = nombreX(a); }); }); };
 /** A fija: conserva el último punto que tuvo. A backup: los días ya marcados de este mes conservan su punto. */
 export const alternarBackup = (a: Persona) => {

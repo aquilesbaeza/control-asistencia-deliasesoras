@@ -1,5 +1,5 @@
 /** Hojas: mover, editar, baja, agregar, eliminar, horario y feriados. En el celular suben desde abajo; en la compu van al centro. */
-import { DIAS, S, agregar, alternarBackup, corregirPunto, corta, darBaja, diasMes, dow, eliminarPunto, hcorta, horarioDia, horarioSemana, leerHora, libreDe, limpio, lunes, mas, mas9, mesDe, mover, norm, notas, persona, ponHorario, ponHorarioDia, ponLibre, ponPuntoDia, programado, puntoDe, puntos, puntosAnteriores, quitarBaja, quitarProgramado, renombrar, renombrarPunto, tituloMes, titulo, usarPunto } from "./datos";
+import { DIAS, S, agregar, alternarBackup, cambiarIngreso, corregirPunto, corta, darBaja, diasMes, dow, eliminarPunto, hcorta, horarioDia, horarioSemana, leerHora, libreDe, limpio, lunes, mas, mas9, mesDe, motivoBaja, mover, norm, notas, persona, ponHorario, ponHorarioDia, ponLibre, ponPuntoDia, programado, puntoDe, puntos, puntosAnteriores, quitarBaja, quitarProgramado, renombrar, renombrarPunto, tituloMes, titulo, usarPunto } from "./datos";
 import { I, esc } from "./vistas";
 
 export interface Hoja { t: string; id?: number; p?: string; f?: string; tab?: "per" | "pto"; q?: string }
@@ -47,6 +47,9 @@ const cuerpos: Record<string, () => [string, string]> = {
   },
   renpto: () => ["Editar punto", texto("rn", "Nombre", H!.p) + ok("renpto")],
   ptodia: () => ["Punto nuevo", texto("rn", "Nombre") + ok("ptodia")],
+  baja: () => [N(H!.id!), `${texto("fi", "Fecha de la baja", persona(H!.id!).baja, 'type="date"')}${texto("rn", "Motivo", motivoBaja(persona(H!.id!)))}${ok("baja")}`],
+  ingreso: () => [N(H!.id!), texto("fi", "Fecha de ingreso", persona(H!.id!).ingreso, 'type="date"') + ok("ingreso")],
+  comentario: () => ["Comentario", `${texto("rn", "Texto", H!.p)}<div class="ops">${btn(`quitacom:${H!.f}`, "Eliminar", "rojo")}<button class="b pri" type="submit" data-ok="comentario">Guardar</button></div>`],
   horario() {
     const a = persona(H!.id!), f = lunes(S.sel), h = horarioSemana(a, f), w = libreDe(a, f);
     return [N(a.id), `<div class="dos">${texto("he", "Entrada", hcorta(h.e), 'inputmode="numeric" placeholder="10:00"')}${texto("hs", "Salida", hcorta(h.s), 'inputmode="numeric" placeholder="7:00"')}</div><fieldset class="f"><legend>Día libre</legend><div class="seg siete">${DIAS.map((d, i) => opcion("li", (i + 1) % 7, d, (i + 1) % 7 === w)).join("")}</div></fieldset>${ok("horario", `Guardar desde el ${corta(f)}`)}`];
@@ -100,6 +103,7 @@ export function accion(x: string) {
     case "ocultar": return listo(`Eliminada: ${titulo(a!.nombre)}`, () => { a!.oculta = true; });
     case "quitaprog": return listo("Cambio quitado", () => quitarProgramado(a!));
     case "quitahd": return listo("Horario de la semana", () => ponHorarioDia(a!, H!.f!, null));
+    case "quitacom": return listo("Comentario eliminado", () => { notas(mesDe(S.sel)).coms.splice(+v, 1); });
     case "fer": { const l = notas(mesDe(S.sel)).feriados, d = +v, j = l.indexOf(d); if (j < 0) { l.push(d); l.sort((p, q) => p - q); } else l.splice(j, 1); cambiar("", () => {}); document.querySelector(`#hoja [data-h="fer:${d}"]`)?.setAttribute("aria-pressed", String(j < 0)); return; }
   }
 }
@@ -130,6 +134,9 @@ export function confirmar(k: string) {
     }
     case "renpto": { const n0 = val("rn"); if (!n0) return falta("rn", "Escribe el nombre"); const n = puntos().find((q) => q !== h.p && norm(q) === norm(n0)) || n0; return n === h.p ? cerrar() : listo("Guardado", () => renombrarPunto(h.p!, n)); }
     case "ptodia": { const p = existente($("rn").value); return p ? listo("Guardado", () => ponPuntoDia(a!, h.f!, p)) : falta("rn", "Escribe el punto"); }
+    case "baja": { const f = $("fi").value, m = $("rn").value.trim(); return f ? listo("Guardado", () => darBaja(a!, f, m)) : falta("fi", "Elige la fecha"); }
+    case "ingreso": { const f = $("fi").value; return f ? listo("Guardado", () => cambiarIngreso(a!, f)) : falta("fi", "Elige la fecha"); }
+    case "comentario": { const t = $("rn").value.trim(); return t ? listo("Guardado", () => { notas(mesDe(S.sel)).coms[+h.f!] = t; }) : falta("rn", "Escribe el comentario"); }
     case "horario": { const x = horas(); if (!x) return; const w = Number(elegido("li")), f = lunes(S.sel); return listo("Guardado", () => { const q = horarioSemana(a!, f); if (q.e !== x.e || q.s !== x.s) ponHorario(a!, f, x.e, x.s); ponLibre(a!, f, w); }); }
     case "hordia": { const x = horas(); return x ? listo("Guardado", () => ponHorarioDia(a!, h.f!, x)) : undefined; }
     case "nuevopto": { const p = val("rn"); if (!p) return falta("rn", "Escribe el punto"); if (puntos().some((q) => norm(q) === norm(p))) return falta("rn", "Ese punto ya existe"); return listo(`Agregado: ${p}`, () => usarPunto(p)); }

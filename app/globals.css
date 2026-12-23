@@ -135,34 +135,46 @@ tr.pri th[scope], tr.pri .hr { background: var(--cel2); }
 .vis td svg { width: min(26px, 88%); height: 26px; padding: 4px; border-radius: 8px; }
 .vis td [aria-pressed="true"] svg { background: var(--verde); color: var(--papel); }
 .vis .lu, .vis .lu button { box-shadow: inset 1px 0 0 var(--linea); } .vis .do { background: var(--fondo); }
-/* Reporte: el mes completo, día por día. En el celular se desliza de lado y el nombre queda fijo */
-.ley { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 2px 2px 12px; font-size: 13.5px; }
-.ley span { display: flex; align-items: center; gap: 7px; }
-.ley i, .rep i { display: grid; place-items: center; height: 26px; border-radius: 6px; font: 600 12px/1 Geist, sans-serif; }
-.ley i { width: 30px; }
-.rep { min-width: max-content; }
-.rep .cn { width: 128px; } .rep .cd { width: 34px; } .rep .ct { width: 46px; }
-.rep td { padding: 0 2px; } .rep td > i { height: 30px; }
-.rep .s4 { background: var(--e4); }
-.rep .hoy { background-color: oklch(97.6% .014 210); }
-.rep .lu { box-shadow: inset 1px 0 0 oklch(84% .01 215); }
-.rep thead .fer { box-shadow: inset 0 3px 0 oklch(78% .08 300); }
-.rep tbody th[scope] { padding: 6px 8px 6px 10px; }
-.rep tbody .nom { white-space: normal; font-size: 13px; } .rep tbody .pto { font-size: 11px; white-space: normal; }
-.rep .z span { position: sticky; left: 10px; }
-.tt { font-size: 14px; font-weight: 600; } .rep thead .tt i { width: 30px; height: 20px; margin: 2px auto 0; }
-.tt.cero { color: oklch(78% .008 215); font-weight: 400; }
-.trep { height: auto; max-height: calc(100dvh - 250px); }
-
-/* Reporte: secciones del mes */
-.secs { display: grid; gap: 28px; padding-top: 28px; }
-.sec h2 { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; padding-bottom: 6px; }
-.sec h2 i { width: 12px; height: 12px; border-radius: 4px; }
-.ren { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 7px 0; text-align: left; border-bottom: 1px solid var(--linea); }
-.ren b, .ren small { display: block; } .ren b { font-weight: 500; } .ren small { font-size: 12.5px; color: var(--tinta2); }
-.ren em { font-style: normal; text-align: right; color: var(--tinta2); font-size: 14px; }
-.com { display: flex; gap: 8px; padding-top: 10px; }
-.com input { flex: 1; min-width: 0; }
+/* Reporte: la hoja de Excel, con los mismos colores de la plantilla */
+.v-reporte { --v1: #92d050; --v2: #548235; --bx: #c8ced1; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; overflow: hidden; }
+.hojas { width: 100%; }
+.hojas button { height: 40px; border-radius: 10px; font-size: 14.5px; font-weight: 500; color: var(--tinta2); }
+.hojas [aria-selected="true"] { background: var(--papel); color: var(--tinta); font-weight: 600; box-shadow: 0 1px 3px oklch(27% .03 225 / .18); }
+.lienzo { overflow: auto; container-type: inline-size; background: var(--papel); border-radius: 12px; box-shadow: 0 0 0 1px var(--linea); overscroll-behavior: contain; }
+.lienzo > img { display: block; position: sticky; left: 8px; margin: 8px; }
+.xl { width: max-content; border-top: 1px solid var(--bx); }
+.xl .cp { width: 104px; } .xl .cn { width: 122px; } .xl .cd { width: 32px; } .xl .cv { width: 40px; } .xl .cb { width: 78px; } .xl .ct { width: 34px; } .xl .ch2 { width: 52px; }
+.xl th, .xl td { height: 38px; padding: 0 2px; font-size: 12.5px; font-weight: 400; line-height: 1.15; text-align: center; color: var(--tinta); border: 0; border-right: 1px solid var(--bx); border-bottom: 1px solid var(--bx); background: var(--papel); }
+.xl thead th { height: 28px; font-weight: 700; background: var(--v1); position: sticky; top: 0; z-index: 2; }
+.xl .r2 th { height: 24px; top: 28px; background: var(--v2); color: var(--papel); }
+.xl thead .osc { background: var(--v2); color: var(--papel); }
+.xl thead .hoy { box-shadow: inset 0 -3px 0 var(--tinta); }
+.xl .cx { position: sticky; left: 0; z-index: 1; text-align: left; padding: 3px 6px; }
+.xl thead .cx { z-index: 3; text-align: center; }
+.xl .cx button, .xl .cp button { width: 100%; min-height: 32px; text-align: inherit; font-size: 12px; line-height: 1.2; }
+.xl td.cp { padding: 3px 6px; text-align: left; } .xl td.cp button { font-size: 11.5px; }
+.xl td button { width: 100%; min-height: 32px; }
+.xl .z th { position: static; height: 26px; padding: 0; background: #e3ecef; color: var(--gris); font-weight: 700; text-align: left; } .xl .z span { position: sticky; left: 8px; }
+.xl .s1 { background: #cfe8c4; } .xl .s2 { background: #f6b9a2; } .xl .s3 { background: #ffe24a; } .xl .s4 { background: #c9cacc; } .xl .s5 { background: #7fd3f0; }
+.xl thead .s1 { color: #2f6b2a; } .xl thead .s2 { color: #9a3412; } .xl thead .s3 { color: #6b5600; } .xl thead .s4 { color: #47494b; } .xl thead .s5 { color: #0b5c75; }
+.xl .fer { background: #dcd0f5; color: #4b3fa0; }
+.xl .si { background: var(--v1); }
+.xl .lu { box-shadow: inset 2px 0 0 var(--gris); }
+.xl .t { font-weight: 700; }
+.xl td.mal { color: #b3171f; font-weight: 700; }
+.xl td[data-c], .xl td[data-v] { cursor: pointer; font-size: 12px; } .xl.bk td.d, .xl .d { font-size: 10.5px; }
+.xl td.sel { box-shadow: inset 0 0 0 2.5px var(--tinta); }
+.xl td.ed { padding: 2px; } .xl .hora { height: 32px; border-radius: 5px; font-size: 13px; }
+.xl .pp { height: 28px; background: #f3f5f6; } .xl .pd { display: block; font-size: 11px; color: var(--tinta); } .xl .pd.vacio { color: var(--cel3); }
+.xt { position: sticky; left: 8px; width: max-content; padding: 22px 8px 8px; font-size: 16px; font-weight: 700; }
+.xs { position: sticky; left: 0; width: 100cqw; padding: 18px 8px 0; } .xs:last-child { padding-bottom: 18px; }
+.xs h2 { padding: 7px 10px; background: var(--c); color: var(--t); font-size: 13px; font-weight: 700; text-transform: uppercase; border: 1px solid var(--bx); }
+.xs table { table-layout: auto; }
+.xs thead th { position: static; height: auto; padding: 4px 10px; text-align: left; font-size: 11.5px; font-weight: 700; color: var(--t); background: color-mix(in srgb, var(--c) 40%, white); border: 0; }
+.xs td { height: 40px; padding: 5px 10px; text-align: left; font-size: 13px; border-bottom: 1px solid var(--bx); } .xs tr:nth-child(even) td { background: color-mix(in srgb, var(--c) 12%, white); }
+.xs td:nth-child(2):not(:last-child) { font-weight: 600; }
+.xs [data-celda], .xs [data-alta], .xs [data-com] { cursor: pointer; }
+.com { display: flex; gap: 8px; padding-top: 10px; } .com input { flex: 1; min-width: 0; } .com .ic { height: 48px; width: 48px; }
 
 /* Menú de la celda */
 #menu { position: fixed; z-index: 8; inset: auto 0 0; padding: 10px 14px max(10px, env(safe-area-inset-bottom)); background: var(--papel); box-shadow: 0 -1px 0 var(--linea), 0 -14px 34px -16px oklch(27% .03 225 / .3); opacity: 0; transform: translateY(24px); pointer-events: none; transition: opacity .15s ease-out, transform .2s var(--sale); }
@@ -173,6 +185,9 @@ tr.pri th[scope], tr.pri .hr { background: var(--cel2); }
 .ests [aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
 .ran { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-top: 8px; font-size: 12px; color: var(--tinta2); }
 .ran input { width: 100%; height: 38px; padding: 0 6px; border-radius: 9px; background: var(--suave); font-size: 13px; color: var(--tinta); }
+.mcab { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 2px 4px 0; } .mcab b { font-weight: 600; } .mcab span { color: var(--tinta2); font-size: 13.5px; white-space: nowrap; }
+.mcab + .ran { padding: 8px 0; } .ran input.mal { box-shadow: inset 0 0 0 2px var(--rojo); } .mpd .pd { display: block; margin-bottom: 8px; padding: 9px 10px; border-radius: 9px; background: var(--suave); font-size: 13.5px; }
+.ests.cinco { grid-template-columns: repeat(6, 1fr); } .cinco button { grid-column: span 2; } .cinco button:nth-child(n + 4) { grid-column: span 3; }
 .pie { display: flex; justify-content: space-between; padding: 6px 2px 0; font-size: 12.5px; color: var(--tinta2); } .pie button { padding: 8px 4px; }
 
 /* Hojas */
@@ -230,7 +245,7 @@ summary { padding: 16px 0; cursor: pointer; font-size: 14px; color: var(--tinta2
   .sem td.c:not(.st):hover { box-shadow: inset 0 0 0 2px var(--linea); border-radius: 8px; }
   .b:hover { background: var(--linea); } .b.rojo:hover { background: oklch(92% .04 25); } .b.pri:hover { background: oklch(38% .006 250); } .b.verde:hover { background: oklch(47% .13 150); }
   .vis td button:hover svg { color: oklch(70% .01 215); background: var(--suave); } .vis td [aria-pressed="true"]:hover svg { background: oklch(47% .13 150); color: var(--papel); }
-  .ren[data-nm]:hover b { color: var(--cel3); }
+  .xl td[data-c]:hover, .xl td[data-v]:hover { box-shadow: inset 0 0 0 2px oklch(27% .02 225 / .35); } .xs [data-celda]:hover td, .xs [data-alta]:hover td, .xs [data-com]:hover td { background: color-mix(in srgb, var(--c) 28%, white); }
   .lq .eq:hover { background: oklch(47% .18 27); }
 }
 @media (min-width: 900px) {
@@ -241,13 +256,15 @@ summary { padding: 16px 0; cursor: pointer; font-size: 14px; color: var(--tinta2
   .cab nav [aria-current] { background: var(--papel); color: var(--tinta); box-shadow: 0 1px 3px oklch(27% .03 225 / .16); }
   .bus { height: 40px; justify-self: end; width: min(100%, 340px); } .bus input { font-size: 15px; }
   main { padding: 0 20px 20px; }
-  .trep { max-height: calc(100dvh - 126px); }
-  .rep { min-width: 0; } .rep .cn { width: 232px; } .rep .cd { width: auto; } .rep tbody th[scope] { padding: 5px 12px 5px 16px; } .rep tbody .nom { white-space: nowrap; font-size: 14px; } .rep tbody .pto { white-space: nowrap; font-size: 12px; } .rep .z span { left: 16px; }
-  .secs { columns: 2; display: block; column-gap: 48px; max-width: 1240px; } .sec { break-inside: avoid; margin-bottom: 32px; }
+.v-reporte { padding-bottom: 20px; } .hojas { width: 360px; }
+  .xl .cp { width: 132px; } .xl .cn { width: 158px; } .xl .cd { width: clamp(28px, calc((100vw - 560px) / 31), 44px); }
+  .xl:not(.bk) .cp { position: sticky; left: 0; z-index: 1; } .xl:not(.bk) .cp ~ .cx { left: 132px; } .xl thead .cp { z-index: 3 !important; }
+  .xl .ch2 { width: max(52px, calc((100vw - 350px) / 16)); } .xl .cv { width: clamp(30px, calc((100vw - 400px) / 31), 52px); }
+  .xs { max-width: 1100px; }
   #hoja { inset: 50% auto auto 50%; width: 440px; max-height: 84dvh; padding: 8px 24px 24px; border-radius: 22px; box-shadow: 0 30px 80px -20px oklch(27% .03 225 / .45); opacity: 0; transform: translate(-50%, -48%) scale(.96); transition: opacity .16s ease-out, transform .16s var(--sale), visibility 0s .16s; }
   #hoja.on { opacity: 1; transform: translate(-50%, -50%); transition: opacity .2s ease-out, transform .26s var(--sale); }
   #menu { inset: auto; width: 268px; padding: 8px; border-radius: 16px; box-shadow: 0 0 0 1px var(--linea), 0 16px 40px -12px oklch(27% .03 225 / .35); transform: scale(.96); transition: opacity .15s ease-out, transform .15s var(--sale); }
-  .ests { grid-template-columns: 1fr 1fr; }
+  .ests { grid-template-columns: 1fr 1fr; } #menu:has(.cinco) { width: 304px; } .ests.cinco { grid-template-columns: repeat(6, 1fr); }
   #aviso, #menu.on ~ #aviso { top: auto; bottom: 24px; }
 }
 @media (max-width: 370px) { .cab { padding-inline: 10px; gap: 10px 2px; } .acc { gap: 0; } .ic { width: 36px; } .per button { width: 28px; } .per label { font-size: 15.5px; } main { padding-inline: 10px; } .fp { grid-template-columns: minmax(0, 1fr) 138px; } }

@@ -8,6 +8,7 @@ App web para llevar las marcas, visitas y el reporte mensual de las deliasesoras
 - **Buscar + Enter:** escribir el nombre, Enter, la hora, Enter. El cursor vuelve al buscador.
 - **Nombre o punto:** al tocarlos salen mover, editar y baja o eliminar.
 - **Descargar** baja tres Excel de una vez: marcas de la semana, asistencia del mes y visitas del mes.
+- **Reporte** es la vista previa de los tres Excel: se toca cualquier celda, renglón o nombre para corregir, y así mismo se descarga.
 - **+** agrega, el **basurero** elimina, y todo se puede deshacer.
 
 ## Código
@@ -17,6 +18,7 @@ App web para llevar las marcas, visitas y el reporte mensual de las deliasesoras
 | `lib/cliente/datos.ts` | Datos y reglas: personas, puntos, horarios, marcas |
 | `lib/cliente/guardado.ts` | Guardar y juntar cambios de varios dispositivos |
 | `lib/cliente/vistas.ts` | Pantallas |
+| `lib/cliente/previa.ts` | Vista previa editable de los Excel (Reporte) |
 | `lib/cliente/hojas.ts` | Ventanas de mover, editar, agregar, eliminar |
 | `lib/cliente/app.ts` | Clics, teclado y arranque |
 | `lib/cliente/exportar.ts` | Datos de cada Excel |
