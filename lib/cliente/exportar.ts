@@ -6,7 +6,7 @@ export function datosSemana(): EntradaSemana & { tipo: string } {
   const sem = semana(S.sel), lista = delMes(mesDe(S.sel)), ref = referencia(sem), zonas = porZona(lista, ref);
   const fila = (a: Persona) => {
     const h = horarioSemana(a, sem[0]);
-    return { nombre: titulo(a.nombre), he: hcorta(h.e) || "—", hs: hcorta(h.s) || "—", celdas: sem.map((f) => ({ e: hcorta(marca(a, f)?.e), s: hcorta(marca(a, f)?.s), codigo: estatus(a, f), tardia: tarde(a, f), sant: antes(a, f) })) };
+    return { nombre: titulo(a.nombre), he: hcorta(h.e) || "—", hs: hcorta(h.s) || "—", celdas: sem.map((f) => ({ e: hcorta(marca(a, f)?.e), s: hcorta(marca(a, f)?.s), codigo: estatus(a, f) || null, tardia: tarde(a, f), sant: antes(a, f) })) };
   };
   const fin = sem[6];
   return {
@@ -23,7 +23,7 @@ export function datosSemana(): EntradaSemana & { tipo: string } {
 
 export function datosMes(): EntradaExcel {
   const ym = mesDe(S.sel), ds = diasMes(ym), lista = delMes(ym), zonas = porZona(lista, referencia(ds)), bk = backups(lista);
-  const ptos = (a: Persona) => puntosEntre(a, ds[0], ds[ds.length - 1]).filter(Boolean).join(" / "), cod = (a: Persona) => ds.map((f) => estatus(a, f));
+  const ptos = (a: Persona) => puntosEntre(a, ds[0], ds[ds.length - 1]).filter(Boolean).join(" / "), cod = (a: Persona) => ds.map((f) => estatus(a, f) || null);
   return {
     titulo: tituloMes(S.sel),
     diasMes: ds.length,
