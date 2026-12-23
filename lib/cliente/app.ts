@@ -1,6 +1,6 @@
 /** Une todo: pinta, escucha clics y teclado, y guarda. */
 import { ESTATUS, S, alternarVisita, dia, estatus, hcorta, leerHora, marca, mas, masMes, notas, mesDe, moverDia, persona, ponAsistencia, ponEstatus, ponHoy, ponMarca, ponTramo, puntoDe, puntosAlDia, referencia, semana, titulo, tramoEstatus, DIAS, dow, type Datos } from "./datos";
-import { cargar, fundir, guardar, sinGuardar, traer } from "./guardado";
+import { cargar, fundir, guardar, sinGuardar, traer, volverAVista } from "./guardado";
 import { descargar } from "./exportar";
 import { ED, I, ancha, filtrar, guia, pantalla, puntoDia } from "./vistas";
 import * as hoja from "./hojas";
@@ -270,6 +270,7 @@ async function arrancar() {
   try { await cargar(); } catch { return avisar("Sin conexión. Reintentando."); }
   listo = true;
   S.sel = S.hoy;
+  volverAVista();
   pintar();
   $("inicio").classList.add("off");
   if (matchMedia("(hover: hover)").matches) $("q").focus();

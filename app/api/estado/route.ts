@@ -29,7 +29,7 @@ export async function GET(req: Request) {
   const texto = await leer().catch(() => null);
   if (new URL(req.url).searchParams.has("soloV")) {
     const v = texto ? (JSON.parse(texto).v ?? 0) : 0;
-    return Response.json({ v }, { headers: { "cache-control": "no-store" } });
+    return Response.json({ v, app: process.env.VERSION_APP }, { headers: { "cache-control": "no-store" } });
   }
   return new Response(texto ?? "null", { headers: { "content-type": "application/json", "cache-control": "no-store" } });
 }

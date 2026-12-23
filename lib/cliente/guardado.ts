@@ -27,11 +27,24 @@ export async function cargar() {
   version = S.datos.v || 0;
   guardado = JSON.stringify(S.datos);
 }
+/** Recarga cuando hay una versión nueva publicada. Una sola vez por versión, y vuelve a la misma pantalla. */
+function actualizar(app?: string) {
+  if (!app || app === process.env.VERSION_APP) return;
+  try {
+    if (sessionStorage.getItem("app") === app) return;
+    sessionStorage.setItem("app", app);
+    sessionStorage.setItem("vista", JSON.stringify({ vista: S.vista, hoja: S.hoja, sel: S.sel }));
+  } catch { return; }
+  location.reload();
+}
+export const volverAVista = () => { try { const t = sessionStorage.getItem("vista"); sessionStorage.removeItem("vista"); if (t) Object.assign(S, JSON.parse(t)); } catch { /* abre en hoy */ } };
 /** Trae lo que guardó otro dispositivo. Devuelve true si algo cambió. */
 export async function traer() {
   if (ocupado || sinGuardar()) return false;
-  const { v } = await pedir(undefined, "?soloV=1");
-  if (v <= version || sinGuardar()) return false;
+  const { v, app } = await pedir(undefined, "?soloV=1");
+  if (sinGuardar()) return false;
+  actualizar(app);
+  if (v <= version) return false;
   await cargar();
   return true;
 }
