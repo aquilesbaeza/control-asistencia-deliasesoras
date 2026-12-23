@@ -39,13 +39,24 @@ export function datosMes(): EntradaExcel {
   };
 }
 
-export async function descargar(semanal: boolean) {
-  const cuerpo = semanal ? datosSemana() : datosMes();
+async function bajar(cuerpo: { titulo: string; tipo?: string }) {
   const r = await fetch("/api/excel", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
   if (!r.ok) throw new Error(String(r.status));
   const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
   a.href = url;
-  a.download = `Asistencia ${cuerpo.titulo.replace("–", "-")}.xlsx`;
+  a.download = `${cuerpo.tipo === "visitas" ? "Visitas" : "Asistencia"} ${cuerpo.titulo.replace("–", "-")}.xlsx`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/** Marcas: la semana. Visitas: las visitas del mes. Reporte: los dos del mes, cada uno en su archivo. Devuelve el aviso. */
+export async function descargar(): Promise<string> {
+  if (S.vista === "marcas") { await bajar(datosSemana()); return "Excel de la semana descargado"; }
+  const mes = datosMes(), visitas = { ...mes, tipo: "visitas" };
+  if (S.vista === "visitas") { await bajar(visitas); return "Excel de visitas descargado"; }
+  await bajar(mes);
+  // Una pausa corta: si salen pegados, el navegador puede botar el segundo.
+  await new Promise((ok) => setTimeout(ok, 700));
+  await bajar(visitas);
+  return "2 Excel descargados: asistencia y visitas";
 }

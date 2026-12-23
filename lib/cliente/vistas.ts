@@ -41,7 +41,7 @@ const cabecera = () => `<header class="cab"><img class="logo" src="/trixo.png" a
   <nav aria-label="Secciones">${(["marcas", "visitas", "reporte"] as const).map((v) => `<button data-ir="${v}" ${S.vista === v ? 'aria-current="page"' : ""}>${I[v]}<span>${v[0].toUpperCase() + v.slice(1)}</span></button>`).join("")}</nav>
   ${periodo()}
   <label class="bus">${I.lupa}<input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Buscar" aria-label="Buscar nombre o punto" value="${esc(S.q)}"></label>
-  <div class="acc">${S.vista === "visitas" ? "" : `<button class="ic" data-act="excel" aria-label="Descargar Excel" title="Descargar Excel">${I.excel}</button>`}<button class="ic" data-act="feriados" aria-label="Feriados" title="Feriados">${I.fer}</button><button class="ic basura" data-act="basura" aria-label="Eliminar" title="Eliminar">${I.basura}</button><button class="ic mas" data-act="agregar" aria-label="Agregar" title="Agregar">${I.mas}</button></div>
+  <div class="acc"><button class="ic" data-act="excel" aria-label="Descargar Excel" title="Descargar Excel">${I.excel}</button><button class="ic" data-act="feriados" aria-label="Feriados" title="Feriados">${I.fer}</button><button class="ic basura" data-act="basura" aria-label="Eliminar" title="Eliminar">${I.basura}</button><button class="ic mas" data-act="agregar" aria-label="Agregar" title="Agregar">${I.mas}</button></div>
 </header>`;
 const tira = () => `<div class="tira" role="tablist" aria-label="Día">${semana(S.sel).map((f, i) => `<button role="tab" data-dia="${f}" aria-selected="${f === S.sel}" class="${f === S.hoy ? "hoy" : ""}${feriado(f) ? " fer" : ""}"><small>${DIAS[i]}</small>${dia(f)}</button>`).join("")}</div>`;
 

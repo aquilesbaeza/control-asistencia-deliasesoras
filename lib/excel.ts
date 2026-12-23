@@ -124,7 +124,7 @@ function imprimir(ws: ExcelJS.Worksheet, titulo: string) {
   ws.headerFooter.oddHeader = "&C&B" + titulo;
 }
 
-/** Pestaña "Visitas", igual que la tabla de la app: por zona, celdas cuadradas, visitada = verde (el 1 no se ve).
+/** Hoja "Visitas", igual que la tabla de la app: por zona, celdas cuadradas, visitada = verde (el 1 no se ve).
  *  Debajo, las backup: en cada celda el punto de ese día; si fue visitada vale 1 (para el total) pero muestra el punto. */
 function hojaVisitas(wb: ExcelJS.Workbook, e: EntradaExcel, saltos: Saltos) {
   const v = e.visitas;
@@ -377,8 +377,14 @@ export async function crearExcel(e: EntradaExcel): Promise<Buffer> {
   secciones(ws, ultima + 2, ult, e.secciones || []);
   const saltos: Saltos = new Map();
   if (e.bk && e.bk.length) hojaMes(wb, "Backups", e, e.bk.map((b) => ({ ...b, punto: "" })), true, saltos);
+  wb.worksheets.forEach(bordes);
+  return conSaltos(Buffer.from(await wb.xlsx.writeBuffer()), saltos);
+}
+
+/** Visitas de supervisión del mes, en su propio archivo. */
+export async function crearExcelVisitas(e: EntradaExcel): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook(), saltos: Saltos = new Map();
   hojaVisitas(wb, e, saltos);
-  wb.worksheets.forEach((w) => w.name !== "Visitas" && bordes(w));
   return conSaltos(Buffer.from(await wb.xlsx.writeBuffer()), saltos);
 }
 

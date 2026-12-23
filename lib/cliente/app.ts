@@ -143,7 +143,7 @@ function clic(e: MouseEvent) {
     const k = v(x, "act")!;
     if (k !== "excel") return hoja.abrir({ t: k });
     x.classList.add("carga");
-    guardar().then(() => descargar(S.vista === "marcas")).then(() => avisar("Excel descargado")).catch(() => avisar("No se pudo crear el Excel")).finally(() => x!.classList.remove("carga"));
+    guardar().then(() => descargar()).then((t) => avisar(t)).catch(() => avisar("No se pudo crear el Excel")).finally(() => x!.classList.remove("carga"));
   }
 }
 function tecla(e: KeyboardEvent) {
