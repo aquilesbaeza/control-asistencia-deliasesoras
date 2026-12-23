@@ -1,16 +1,31 @@
 {
-  "name": "Control",
-  "short_name": "Control",
+  "name": "Asistencia Trixo",
+  "short_name": "Asistencia",
   "description": "Control de asistencia de deliasesoras - TRIXO Retail Services",
   "id": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#57585A",
-  "theme_color": "#0F7A8A",
+  "theme_color": "#57585A",
   "orientation": "any",
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

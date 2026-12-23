@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import JSZip from "jszip"; // viene con ExcelJS
+import { LOGO } from "./logo";
 
 interface FilaMes {
   punto: string;
@@ -91,17 +92,24 @@ function paginas(ws: ExcelJS.Worksheet, saltos: Saltos, pos: number, c0: number,
   saltos.set(pos, s);
 }
 
+/** Logo de Trixo en la primera fila; las tablas empiezan en la segunda. */
+function logo(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet) {
+  ws.getRow(1).height = 45;
+  const id = wb.addImage({ base64: LOGO, extension: "png" });
+  ws.addImage(id, { tl: { col: 0.08, row: 0.08 }, ext: { width: 104, height: 52 }, editAs: "oneCell" });
+}
+
 /** Borde gris claro en todas las celdas usadas de la hoja (títulos incluidos), sin quitar los que ya tienen. */
 function bordes(ws: ExcelJS.Worksheet) {
   const nc = ws.columnCount;
-  for (let r = 1; r <= ws.rowCount; r++)
+  for (let r = 2; r <= ws.rowCount; r++)
     for (let c = 1; c <= nc; c++) {
       const x = ws.getCell(r, c), b = x.border || {};
       x.border = { top: b.top || GRIS, left: b.left || GRIS, bottom: b.bottom || GRIS, right: b.right || GRIS };
     }
 }
 
-/** Carta horizontal, una página de ancho y los dos primeros renglones repetidos en cada hoja impresa. */
+/** Carta horizontal, una página de ancho y los tres primeros renglones (logo y títulos) repetidos en cada hoja impresa. */
 function imprimir(ws: ExcelJS.Worksheet, titulo: string) {
   Object.assign(ws.pageSetup, {
     paperSize: 1, // carta
@@ -109,7 +117,7 @@ function imprimir(ws: ExcelJS.Worksheet, titulo: string) {
     fitToPage: true,
     fitToWidth: 1,
     fitToHeight: 0,
-    printTitlesRow: "1:2",
+    printTitlesRow: "1:3",
     horizontalCentered: true,
     margins: { left: 0.25, right: 0.25, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 },
   });
@@ -121,7 +129,7 @@ function imprimir(ws: ExcelJS.Worksheet, titulo: string) {
 function hojaVisitas(wb: ExcelJS.Workbook, e: EntradaExcel, saltos: Saltos) {
   const v = e.visitas;
   if (!v || (!v.filas.length && !v.bk.length)) return;
-  const ws = wb.addWorksheet("Visitas", { views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
+  const ws = wb.addWorksheet("Visitas", { views: [{ state: "frozen", xSplit: 2, ySplit: 3 }] });
   imprimir(ws, "Visitas " + e.titulo);
   const c0 = 3, cT = c0 + e.diasMes, ax = cT + 2; // días desde la columna C; total al final; auxiliares ocultas después
   // Ancho de un día: el punto más largo de las backup en 2 líneas; alto para 2 líneas (cuadrada haría la impresión enorme).
@@ -166,7 +174,8 @@ function hojaVisitas(wb: ExcelJS.Workbook, e: EntradaExcel, saltos: Saltos) {
     dias.forEach((x, d) => (ws.getCell(r, ax + d).value = x ? 1 : null));
     pon(ws.getCell(r, cT), { formula: `SUM(${ws.getCell(r, ax).address}:${ws.getCell(r, ax + e.diasMes - 1).address})`, result: dias.filter(Boolean).length }, undefined, { bold: true });
   };
-  let r = encabezado(1, false), zona: string | null = null;
+  logo(wb, ws);
+  let r = encabezado(2, false), zona: string | null = null;
   for (const f of v.filas) {
     if (f.zona !== zona) {
       zona = f.zona;
@@ -198,7 +207,7 @@ function hojaVisitas(wb: ExcelJS.Workbook, e: EntradaExcel, saltos: Saltos) {
   const grueso = { style: "medium" as const, color: { argb: "FF57585A" } };
   v.dias.forEach((n, d) => {
     if (n !== "Lun" || d === 0) return;
-    for (let i = 1; i < r; i++) {
+    for (let i = 2; i < r; i++) {
       const c = ws.getCell(i, c0 + d);
       if (c.border) c.border = { ...c.border, left: grueso };
     }
@@ -210,7 +219,7 @@ function hojaVisitas(wb: ExcelJS.Workbook, e: EntradaExcel, saltos: Saltos) {
 /** Tabla del mes con números 1–5 (el color sale del número), por zona, y totales.
  *  En "Backups" el nombre ocupa A:B y cada día muestra el punto de ese día sobre el color del estatus (el número sigue ahí para los totales). */
 function hojaMes(wb: ExcelJS.Workbook, nombre: string, e: EntradaExcel, filas: (FilaMes & { puntos?: string[] })[], backup: boolean, saltos?: Saltos) {
-  const ws = wb.addWorksheet(nombre, { views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
+  const ws = wb.addWorksheet(nombre, { views: [{ state: "frozen", xSplit: 2, ySplit: 3 }] });
   imprimir(ws, (backup ? "Backups " : "Asistencia ") + e.titulo);
   const c0 = 3; // los días empiezan en la columna C
   const cT = c0 + e.diasMes; // totales después del último día
@@ -233,25 +242,26 @@ function hojaMes(wb: ExcelJS.Workbook, nombre: string, e: EntradaExcel, filas: (
       x.alignment = { horizontal: "center", vertical: "middle" };
     }
   };
+  logo(wb, ws);
   if (backup) {
-    ws.mergeCells(1, 1, 1, 2);
     ws.mergeCells(2, 1, 2, 2);
-    ws.getCell(1, 1).value = "NOMBRE";
-    ws.getCell(2, 1).value = e.titulo.toUpperCase();
+    ws.mergeCells(3, 1, 3, 2);
+    ws.getCell(2, 1).value = "NOMBRE";
+    ws.getCell(3, 1).value = e.titulo.toUpperCase();
   } else {
-    ws.getCell(1, 1).value = "PUNTO";
-    ws.getCell(1, 2).value = "NOMBRE";
-    ws.getCell(2, 2).value = e.titulo.toUpperCase();
+    ws.getCell(2, 1).value = "PUNTO";
+    ws.getCell(2, 2).value = "NOMBRE";
+    ws.getCell(3, 2).value = e.titulo.toUpperCase();
   }
-  for (let d = 1; d <= e.diasMes; d++) ws.getCell(1, c0 + d - 1).value = d;
-  for (let k = 1; k <= 5; k++) ws.getCell(1, cT + k - 1).value = TOT[k];
-  for (let d = 1; d <= e.diasMes; d++) ws.getCell(2, c0 + d - 1).value = e.letras[d - 1];
-  ws.mergeCells(2, cT, 2, ult);
-  ws.getCell(2, cT).value = "Totales";
-  cab(1, "92D050");
-  cab(2, "548235", "FFFFFF");
+  for (let d = 1; d <= e.diasMes; d++) ws.getCell(2, c0 + d - 1).value = d;
+  for (let k = 1; k <= 5; k++) ws.getCell(2, cT + k - 1).value = TOT[k];
+  for (let d = 1; d <= e.diasMes; d++) ws.getCell(3, c0 + d - 1).value = e.letras[d - 1];
+  ws.mergeCells(3, cT, 3, ult);
+  ws.getCell(3, cT).value = "Totales";
+  cab(2, "92D050");
+  cab(3, "548235", "FFFFFF");
 
-  let r = 3, zona: string | null = null;
+  let r = 4, zona: string | null = null;
   for (const f of filas) {
     if (!backup && f.zona !== zona) {
       zona = f.zona ?? "";
@@ -293,10 +303,10 @@ function hojaMes(wb: ExcelJS.Workbook, nombre: string, e: EntradaExcel, filas: (
     ws.getRow(r).height = ALTO2;
     r++;
   }
-  const ultima = Math.max(3, r - 1);
+  const ultima = Math.max(4, r - 1);
   // Principal: el color sale solo del número (si Nuria cambia 1 por 2, la celda cambia de color) y el número se esconde.
   if (!backup) ws.addConditionalFormatting({
-    ref: `${ws.getCell(3, c0).address}:${ws.getCell(ultima, c0 + e.diasMes - 1).address}`,
+    ref: `${ws.getCell(4, c0).address}:${ws.getCell(ultima, c0 + e.diasMes - 1).address}`,
     rules: [1, 2, 3, 4, 5].map((k) => ({
       type: "cellIs" as const,
       operator: "equal" as const,
@@ -309,7 +319,7 @@ function hojaMes(wb: ExcelJS.Workbook, nombre: string, e: EntradaExcel, filas: (
     })),
   });
   for (let k = 1; k <= 5; k++) {
-    const t = ws.getCell(1, cT + k - 1);
+    const t = ws.getCell(2, cT + k - 1);
     relleno(t, COLOR[k]);
     t.font = { bold: true, color: { argb: "FF" + TINTA[COLOR[k]] } };
   }
@@ -420,8 +430,9 @@ function hojaSemana(wb: ExcelJS.Workbook, nombre: string, e: EntradaSemana) {
   const c0 = 3; // columna del horario
   const dc = c0 + 2; // primera columna de los días
   const ult = dc + e.dias.length * 2 - 1;
-  const ws = wb.addWorksheet(nombre, { views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
+  const ws = wb.addWorksheet(nombre, { views: [{ state: "frozen", xSplit: 2, ySplit: 3 }] });
   imprimir(ws, e.titulo);
+  logo(wb, ws);
   ws.getColumn(1).width = ancho2(e.filas.map((f) => f.punto));
   ws.getColumn(2).width = Math.max(ancho2(e.filas.map((f) => f.nombre), 1.05), ancho2((e.bk || []).map((f) => f.nombre), 1.05) - ws.getColumn(1).width!);
   // Entrada y Salida de un día juntas alcanzan para el punto más largo de las backup en 2 líneas.
@@ -495,7 +506,7 @@ function hojaSemana(wb: ExcelJS.Workbook, nombre: string, e: EntradaSemana) {
     }
     return r;
   };
-  let r = tabla(encabezado(1, false), e.filas, false);
+  let r = tabla(encabezado(2, false), e.filas, false);
   if (e.bk && e.bk.length) {
     r++; // fila en blanco
     ws.getCell(r, 1).value = "Backups";
