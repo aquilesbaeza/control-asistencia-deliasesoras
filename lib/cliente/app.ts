@@ -14,7 +14,13 @@ function pintar() {
   const clave = `${S.vista}|${S.vista === "marcas" ? semana(S.sel)[0] : mesDe(S.sel)}|${ancha()}`, igual = clave === claveVista;
   $("app").innerHTML = pantalla();
   if (igual) [...document.querySelectorAll(".tw, main")].forEach((x, i) => { if (ro[i]) [x.scrollLeft, x.scrollTop] = ro[i]; });
-  else { claveVista = clave; $("main").classList.add("entra"); }
+  else {
+    claveVista = clave;
+    $("main").classList.add("entra");
+    // El reporte abre con hoy al borde derecho: a la vista quedan los días ya trabajados.
+    const t = document.querySelector<HTMLElement>(".trep"), h = t?.querySelector<HTMLElement>("thead .hoy");
+    if (t && h) t.scrollLeft = h.offsetLeft + h.offsetWidth - t.clientWidth;
+  }
   filtrar();
   if (cur) { $("q").focus(); $("q").setSelectionRange(cur[0], cur[1]); }
   pintarMenu();
@@ -143,7 +149,7 @@ function clic(e: MouseEvent) {
     const k = v(x, "act")!;
     if (k !== "excel") return hoja.abrir({ t: k });
     x.classList.add("carga");
-    guardar().then(() => descargar()).then((t) => avisar(t)).catch(() => avisar("No se pudo crear el Excel")).finally(() => x!.classList.remove("carga"));
+    guardar().then(() => descargar()).then(() => avisar("3 Excel descargados")).catch(() => avisar("No se pudo crear el Excel")).finally(() => x!.classList.remove("carga"));
   }
 }
 function tecla(e: KeyboardEvent) {

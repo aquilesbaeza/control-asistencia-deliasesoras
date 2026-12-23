@@ -95,9 +95,6 @@ main.entra { animation: entra .28s var(--sale); }
 .fv { width: 100%; grid-template-columns: minmax(0, 1fr) auto; text-align: left; }
 .chk { width: 32px; height: 32px; margin-right: 4px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1.5px oklch(80% .01 215); color: transparent; transition: background-color .16s ease-out, transform .2s var(--sale); }
 [aria-pressed="true"] > .chk { background: var(--verde); box-shadow: none; color: var(--papel); }
-.fr { grid-template-columns: 1fr; gap: 6px; padding: 10px 2px 12px; }
-.tots { display: flex; flex-wrap: wrap; gap: 6px; }
-.tots span { padding: 3px 8px; border-radius: 7px; font-size: 13px; font-weight: 500; }
 
 /* Compu: tablas */
 .tw { overflow: auto; height: 100%; background: var(--papel); border-radius: 16px; box-shadow: 0 0 0 1px var(--linea); scrollbar-gutter: stable; }
@@ -138,10 +135,24 @@ tr.pri th[scope], tr.pri .hr { background: var(--cel2); }
 .vis td svg { width: min(26px, 88%); height: 26px; padding: 4px; border-radius: 8px; }
 .vis td [aria-pressed="true"] svg { background: var(--verde); color: var(--papel); }
 .vis .lu, .vis .lu button { box-shadow: inset 1px 0 0 var(--linea); } .vis .do { background: var(--fondo); }
-.rep td > i { display: block; width: min(20px, 82%); height: 20px; margin: auto; border-radius: 6px; }
-.rep td > .s4 { background: var(--suave); }
-.tt { font-size: 13px; font-weight: 600; } thead .tt { font-size: 11.5px !important; font-weight: 500; } thead .tt i { display: block; width: 14px; height: 8px; border-radius: 3px; margin: 0 auto 4px; }
+/* Reporte: el mes completo, día por día. En el celular se desliza de lado y el nombre queda fijo */
+.ley { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 2px 2px 12px; font-size: 13.5px; }
+.ley span { display: flex; align-items: center; gap: 7px; }
+.ley i, .rep i { display: grid; place-items: center; height: 26px; border-radius: 6px; font: 600 12px/1 Geist, sans-serif; }
+.ley i { width: 30px; }
+.rep { min-width: max-content; }
+.rep .cn { width: 128px; } .rep .cd { width: 34px; } .rep .ct { width: 46px; }
+.rep td { padding: 0 2px; } .rep td > i { height: 30px; }
+.rep .s4 { background: var(--e4); }
+.rep .hoy { background-color: oklch(97.6% .014 210); }
+.rep .lu { box-shadow: inset 1px 0 0 oklch(84% .01 215); }
+.rep thead .fer { box-shadow: inset 0 3px 0 oklch(78% .08 300); }
+.rep tbody th[scope] { padding: 6px 8px 6px 10px; }
+.rep tbody .nom { white-space: normal; font-size: 13px; } .rep tbody .pto { font-size: 11px; white-space: normal; }
+.rep .z span { position: sticky; left: 10px; }
+.tt { font-size: 14px; font-weight: 600; } .rep thead .tt i { width: 30px; height: 20px; margin: 2px auto 0; }
 .tt.cero { color: oklch(78% .008 215); font-weight: 400; }
+.trep { height: auto; max-height: calc(100dvh - 250px); }
 
 /* Reporte: secciones del mes */
 .secs { display: grid; gap: 28px; padding-top: 28px; }
@@ -230,7 +241,8 @@ summary { padding: 16px 0; cursor: pointer; font-size: 14px; color: var(--tinta2
   .cab nav [aria-current] { background: var(--papel); color: var(--tinta); box-shadow: 0 1px 3px oklch(27% .03 225 / .16); }
   .bus { height: 40px; justify-self: end; width: min(100%, 340px); } .bus input { font-size: 15px; }
   main { padding: 0 20px 20px; }
-  .v-reporte .tw { height: auto; max-height: calc(100dvh - 84px); }
+  .trep { max-height: calc(100dvh - 126px); }
+  .rep { min-width: 0; } .rep .cn { width: 232px; } .rep .cd { width: auto; } .rep tbody th[scope] { padding: 5px 12px 5px 16px; } .rep tbody .nom { white-space: nowrap; font-size: 14px; } .rep tbody .pto { white-space: nowrap; font-size: 12px; } .rep .z span { left: 16px; }
   .secs { columns: 2; display: block; column-gap: 48px; max-width: 1240px; } .sec { break-inside: avoid; margin-bottom: 32px; }
   #hoja { inset: 50% auto auto 50%; width: 440px; max-height: 84dvh; padding: 8px 24px 24px; border-radius: 22px; box-shadow: 0 30px 80px -20px oklch(27% .03 225 / .45); opacity: 0; transform: translate(-50%, -48%) scale(.96); transition: opacity .16s ease-out, transform .16s var(--sale), visibility 0s .16s; }
   #hoja.on { opacity: 1; transform: translate(-50%, -50%); transition: opacity .2s ease-out, transform .26s var(--sale); }

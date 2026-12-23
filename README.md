@@ -7,6 +7,7 @@ App web para llevar las marcas, visitas y el reporte mensual de las deliasesoras
 - **Marcas:** clic en la entrada o salida y escribir la hora (`1007` = 10:07). Enter guarda. Las letras `A`, `I`, `L` y `V` ponen ausencia, incapacidad, libre o vacaciones.
 - **Buscar + Enter:** escribir el nombre, Enter, la hora, Enter. El cursor vuelve al buscador.
 - **Nombre o punto:** al tocarlos salen mover, editar y baja o eliminar.
+- **Descargar** baja tres Excel de una vez: marcas de la semana, asistencia del mes y visitas del mes.
 - **+** agrega, el **basurero** elimina, y todo se puede deshacer.
 
 ## Código

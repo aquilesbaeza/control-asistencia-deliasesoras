@@ -39,24 +39,26 @@ export function datosMes(): EntradaExcel {
   };
 }
 
-async function bajar(cuerpo: { titulo: string; tipo?: string }) {
+const pedir = async (cuerpo: object) => {
   const r = await fetch("/api/excel", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
   if (!r.ok) throw new Error(String(r.status));
-  const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
-  a.href = url;
-  a.download = `${cuerpo.tipo === "visitas" ? "Visitas" : "Asistencia"} ${cuerpo.titulo.replace("–", "-")}.xlsx`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
+  return r.blob();
+};
+const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
-/** Marcas: la semana. Visitas: las visitas del mes. Reporte: los dos del mes, cada uno en su archivo. Devuelve el aviso. */
-export async function descargar(): Promise<string> {
-  if (S.vista === "marcas") { await bajar(datosSemana()); return "Excel de la semana descargado"; }
-  const mes = datosMes(), visitas = { ...mes, tipo: "visitas" };
-  if (S.vista === "visitas") { await bajar(visitas); return "Excel de visitas descargado"; }
-  await bajar(mes);
-  // Una pausa corta: si salen pegados, el navegador puede botar el segundo.
-  await new Promise((ok) => setTimeout(ok, 700));
-  await bajar(visitas);
-  return "2 Excel descargados: asistencia y visitas";
+/** Un clic baja tres archivos: las marcas de la semana, la asistencia del mes y las visitas del mes. */
+export async function descargar() {
+  const sem = datosSemana(), mes = datosMes();
+  const nombres = [sem.titulo.replace("–", "-"), `Asistencia ${mes.titulo}`, `Visitas ${mes.titulo}`];
+  // Primero se arman los tres: si uno falla, no queda una descarga a medias.
+  const archivos = await Promise.all([pedir(sem), pedir(mes), pedir({ ...mes, tipo: "visitas" })]);
+  for (const [i, b] of archivos.entries()) {
+    // Una pausa entre uno y otro: si salen pegados, el navegador puede botar alguno.
+    if (i) await espera(700);
+    const url = URL.createObjectURL(b), a = document.createElement("a");
+    a.href = url;
+    a.download = nombres[i] + ".xlsx";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
 }

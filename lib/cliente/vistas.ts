@@ -41,7 +41,7 @@ const cabecera = () => `<header class="cab"><img class="logo" src="/trixo.png" a
   <nav aria-label="Secciones">${(["marcas", "visitas", "reporte"] as const).map((v) => `<button data-ir="${v}" ${S.vista === v ? 'aria-current="page"' : ""}>${I[v]}<span>${v[0].toUpperCase() + v.slice(1)}</span></button>`).join("")}</nav>
   ${periodo()}
   <label class="bus">${I.lupa}<input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Buscar" aria-label="Buscar nombre o punto" value="${esc(S.q)}"></label>
-  <div class="acc"><button class="ic" data-act="excel" aria-label="Descargar Excel" title="Descargar Excel">${I.excel}</button><button class="ic" data-act="feriados" aria-label="Feriados" title="Feriados">${I.fer}</button><button class="ic basura" data-act="basura" aria-label="Eliminar" title="Eliminar">${I.basura}</button><button class="ic mas" data-act="agregar" aria-label="Agregar" title="Agregar">${I.mas}</button></div>
+  <div class="acc"><button class="ic" data-act="excel" aria-label="Descargar los 3 Excel" title="Descargar los 3 Excel">${I.excel}</button><button class="ic" data-act="feriados" aria-label="Feriados" title="Feriados">${I.fer}</button><button class="ic basura" data-act="basura" aria-label="Eliminar" title="Eliminar">${I.basura}</button><button class="ic mas" data-act="agregar" aria-label="Agregar" title="Agregar">${I.mas}</button></div>
 </header>`;
 const tira = () => `<div class="tira" role="tablist" aria-label="Día">${semana(S.sel).map((f, i) => `<button role="tab" data-dia="${f}" aria-selected="${f === S.sel}" class="${f === S.hoy ? "hoy" : ""}${feriado(f) ? " fer" : ""}"><small>${DIAS[i]}</small>${dia(f)}</button>`).join("")}</div>`;
 
@@ -87,13 +87,14 @@ function visitas() {
 }
 
 /* ---------- Reporte del mes ---------- */
-const CORTO = ["", "Asist.", "Aus.", "Incap.", "Libre", "Vac."];
+/** Mismas iniciales que los totales del Excel; la asistencia va con un check para que lo distinto resalte. */
+const INI = ["", "✓", "Au", "In", "Li", "Va"];
 function reporte() {
   const ym = mesDe(S.sel), ds = diasMes(ym), ref = referencia(ds), lista = delMes(ym);
   const tot = (a: Persona) => { const t = [0, 0, 0, 0, 0, 0]; ds.forEach((f) => { const c = estatus(a, f); if (c) t[c]++; }); return t; };
-  const cuerpo = ancha()
-    ? `<div class="tw"><table class="mes rep"><colgroup><col class="cn">${ds.map(() => "<col>").join("")}${'<col class="ct">'.repeat(5)}</colgroup><thead><tr><th></th>${ds.map((f) => `<th class="${f === S.hoy ? "hoy" : ""}"><small>${DIAS[(dow(f) + 6) % 7][0]}</small>${dia(f)}</th>`).join("")}${[1, 2, 3, 4, 5].map((c) => `<th class="tt"><i class="s${c}"></i>${CORTO[c]}</th>`).join("")}</tr></thead><tbody>${grupos(lista, ref, (a) => `<tr ${llave(a, ref)}><th scope="row">${quien(a, ref)}</th>${ds.map((f) => { const c = estatus(a, f); return `<td>${c ? `<i class="s${c}" title="${dia(f)}: ${ESTATUS[c]}"></i>` : ""}</td>`; }).join("")}${tot(a).slice(1).map((n) => `<td class="tt${n ? "" : " cero"}">${n}</td>`).join("")}</tr>`, (t) => `<tr class="z"><th colspan="${ds.length + 6}">${t}</th></tr>`)}</tbody></table></div>`
-    : `<div class="lista">${grupos(lista, ref, (a) => `<div class="fp fr" ${llave(a, ref)}><div class="q">${quien(a, ref)}</div><div class="tots">${tot(a).map((n, c) => (c && n ? `<span class="s${c}">${n} ${CORTO[c]}</span>` : "")).join("")}</div></div>`, (t) => `<h2 class="z">${t}</h2>`)}</div>`;
+  const cl = (f: string) => `${dow(f) === 1 ? " lu" : ""}${f === S.hoy ? " hoy" : ""}${feriado(f) ? " fer" : ""}`;
+  const cuerpo = `<div class="ley">${[1, 2, 3, 4, 5].map((c) => `<span><i class="s${c}">${INI[c]}</i>${ESTATUS[c]}</span>`).join("")}</div>
+  <div class="tw trep"><table class="mes rep"><colgroup><col class="cn">${ds.map(() => '<col class="cd">').join("")}${'<col class="ct">'.repeat(5)}</colgroup><thead><tr><th></th>${ds.map((f) => `<th class="${cl(f)}"><small>${DIAS[(dow(f) + 6) % 7]}</small>${dia(f)}</th>`).join("")}${[1, 2, 3, 4, 5].map((c) => `<th class="tt" title="Total ${ESTATUS[c]}"><small>Total</small><i class="s${c}">${INI[c]}</i></th>`).join("")}</tr></thead><tbody>${grupos(lista, ref, (a) => `<tr ${llave(a, ref)}><th scope="row">${quien(a, ref)}</th>${ds.map((f) => { const c = estatus(a, f); return `<td class="${cl(f)}">${c ? `<i class="s${c}" title="${dia(f)}: ${ESTATUS[c]}">${INI[c]}</i>` : ""}</td>`; }).join("")}${tot(a).slice(1).map((n) => `<td class="tt${n ? "" : " cero"}">${n}</td>`).join("")}</tr>`, (t) => `<tr class="z"><th colspan="${ds.length + 6}"><span>${t}</span></th></tr>`)}</tbody></table></div>`;
   const dato = (k: string, f: string[]) => (k === "vac" || k === "incap" ? `${f[2]} – ${f[3]}` : k === "aus" ? f[3] : f.slice(2).filter(Boolean).join(" · "));
   return `${cuerpo}<div class="secs">${secciones(ym).filter((s) => s.filas.length || s.clave === "com").map((s) => `<section class="sec"><h2><i style="background:#${s.color}"></i>${s.titulo}</h2>${s.filas.map((f, i) => s.clave === "com"
     ? `<div class="ren"><span>${esc(f[0])}</span><button class="eq" data-qc="${i}" aria-label="Eliminar comentario">${I.x}</button></div>`
