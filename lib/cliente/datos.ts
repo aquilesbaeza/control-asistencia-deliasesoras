@@ -97,6 +97,9 @@ export const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g
 export const limpio = (t: string) => t.trim().replace(/\s+/g, " ").toUpperCase();
 export const titulo = (s: string) => s.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
 
+/** Nombre de un punto en pantalla: "MXM San Gerardo". En los Excel va como está guardado. */
+export const nomPunto = (p: string) => titulo(p).replace(/\bMxm\b/g, "MXM");
+
 /* ---------- Estatus ---------- */
 export const ESTATUS = ["", "Asistencia", "Ausencia", "Incapacidad", "Libre", "Vacaciones"];
 const tramoEn = <T extends { d: string }>(l: T[] | undefined, f: string): T | null => { let r: T | null = null; for (const x of l || []) if (x.d <= f) r = x; return r; };
@@ -298,9 +301,9 @@ export const alternarBackup = (a: Persona) => {
 
 /* ---------- Listas ordenadas ---------- */
 const ZONAS: [string, string[]][] = [["San José Norte", ["coronado", "guadalupe"]], ["San José Este", ["curridabat", "guayabos", "sabanilla", "san gerardo"]], ["San José Sur", ["san sebastian"]], ["San José Oeste", ["escazu", "guachipelin", "santa ana", "ciudad colon"]], ["Heredia", ["santo domingo", "san pablo", "heredia", "san isidro"]], ["Alajuela", ["alajuela", "san ramon", "ciudad quesada"]], ["Cartago", ["tejar", "cartago"]], ["Guanacaste", ["liberia", "guanacaste"]], ["Puntarenas", ["jaco", "puntarenas"]], ["Limón", ["limon"]]];
-const ORDEN = [...ZONAS.map((z) => z[0]), "Sin clasificar", "Otros"];
+export const ZONA = [...ZONAS.map((z) => z[0]), "Sin clasificar", "Otros"];
 /** Zona de un punto: la clave más larga que aparezca como palabras en su nombre. */
-const zonaDe = (p: string) => {
+export const zonaDe = (p: string) => {
   if (!p) return "Otros";
   const t = ` ${norm(p).replace(/[^a-z0-9]+/g, " ")} `;
   let z = "Sin clasificar", n = 0;
@@ -317,7 +320,7 @@ export const delMes = (ym: string) => {
 export const porZona = (lista: Persona[], f: string) => {
   const l = lista.filter((a) => !a.bk), pri: Record<string, number> = {};
   l.forEach((a, i) => { pri[puntoDe(a, f)] ??= i; });
-  return l.map((a, i) => ({ a, i, zona: zonaDe(puntoDe(a, f)) })).sort((x, y) => ORDEN.indexOf(x.zona) - ORDEN.indexOf(y.zona) || pri[puntoDe(x.a, f)] - pri[puntoDe(y.a, f)] || x.i - y.i);
+  return l.map((a, i) => ({ a, i, zona: zonaDe(puntoDe(a, f)) })).sort((x, y) => ZONA.indexOf(x.zona) - ZONA.indexOf(y.zona) || pri[puntoDe(x.a, f)] - pri[puntoDe(y.a, f)] || x.i - y.i);
 };
 export const backups = (lista: Persona[]) => lista.filter((a) => a.bk);
 /** Fecha con la que se ordena un período: hoy si cae dentro; si no, su último día. */

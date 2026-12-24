@@ -1,10 +1,11 @@
 /** Une todo: pinta, escucha clics y teclado, y guarda. */
-import { ESTATUS, S, alternarVisita, dia, estatus, falta, hcorta, leerHora, marca, mas, masMes, notas, mesDe, moverDia, persona, ponAsistencia, ponEstatus, ponHoy, ponMarca, ponTramo, puntoDe, puntosAlDia, quitarFalta, referencia, semana, titulo, tramoEstatus, DIAS, dow, type Datos } from "./datos";
+import { ESTATUS, S, alternarVisita, dia, estatus, falta, hcorta, leerHora, marca, mas, masMes, notas, mesDe, moverDia, nomPunto, persona, ponAsistencia, ponEstatus, ponHoy, ponMarca, ponTramo, puntoDe, puntosAlDia, quitarFalta, referencia, semana, titulo, tramoEstatus, DIAS, dow, type Datos } from "./datos";
 import { cargar, fundir, guardar, sinGuardar, traer, volverAVista } from "./guardado";
 import { armar, bajarTodos } from "./exportar";
 import { ED, I, ancha, filtrar, guia, pantalla, puntoDia } from "./vistas";
 import * as hoja from "./hojas";
 import * as fotos from "./fotos";
+import * as lista from "./lista";
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
 let listo = false, claveVista = "";
@@ -170,6 +171,13 @@ function mouseTip(e: PointerEvent) {
 function clic(e: MouseEvent) {
   const t = e.target as HTMLElement, de = (s: string) => t.closest<HTMLElement>(`[${s}]`), v = (el: HTMLElement | null, k: string) => el?.dataset[k];
   let x: HTMLElement | null;
+  if (t.closest("#lista")) return lista.clic(t);
+  if ((x = de("data-lista"))) {
+    e.preventDefault();
+    // Si había una hora a medio escribir, primero se guarda.
+    if (ED.on) { if (!confirmarHora()) return; if (!t.closest("#menu")) { cerrarEd(); pintar(); x = document.querySelector<HTMLElement>(`main [data-pd="${v(x, "pd")}"]`) ?? x; } }
+    return lista.abrir(x as HTMLButtonElement);
+  }
   if ((x = de("data-h"))) { e.preventDefault(); return hoja.accion(v(x, "h")!); }
   if ((x = de("data-ant"))) { x.setAttribute("aria-pressed", String(x.getAttribute("aria-pressed") !== "true")); return; }
   if ((x = de("data-f"))) { e.preventDefault(); return fotos.clic(v(x, "f")!); }
@@ -206,6 +214,7 @@ function clic(e: MouseEvent) {
 }
 function tecla(e: KeyboardEvent) {
   const t = e.target as HTMLInputElement;
+  if (lista.abierta()) return lista.tecla(e);
   if (e.key === "Escape") { if (fotos.abierta()) fotos.cerrar(); else if (hoja.hojaAbierta()) hoja.cerrar(); else if (ED.on) { const b = ED.busca; if (b) volverABuscar(); else { cerrarEd(); pintar(); } } else if (t.id === "q" && S.q) { S.q = ""; pintar(); $("q").focus(); } return; }
   if (t.id === "hora") {
     if (["Enter", "Tab", "ArrowDown", "ArrowUp"].includes(e.key)) {
@@ -238,7 +247,8 @@ function tecla(e: KeyboardEvent) {
 }
 function escribe(e: Event) {
   const t = e.target as HTMLInputElement;
-  if (t.closest("#fotos")) fotos.escribe(t);
+  if (t.id === "lq") lista.buscar(t.value);
+  else if (t.closest("#fotos")) fotos.escribe(t);
   else if (t.id === "q") { S.q = t.value; filtrar(); }
   else if (t.id === "bq") hoja.buscarEnHoja(t.value);
   else if (t.id === "hora") {
@@ -253,7 +263,7 @@ function cambio(e: Event) {
   if (t.id === "subefotos") { if (t.files?.length) fotos.subir([...t.files]); t.value = ""; return; }
   if (t.closest("#fotos")) return fotos.escribe(t);
   if (t.closest("#hoja")) return hoja.cambioEnHoja(t);
-  if (t.dataset.pd) { const [id, f] = t.dataset.pd.split(":"), a = persona(id); if (t.value === "__nuevo") { t.value = puntoDe(a, f); return hoja.abrir({ t: "ptodia", id: +id, f }); } return cambiar(`${dia(f)}: ${t.value || "sin punto"}`, () => moverDia(a, t.value, f)); }
+  if (t.dataset.pd) { const [id, f] = t.dataset.pd.split(":"), a = persona(id), p = t.value; return cambiar(`${DIAS[(dow(f) + 6) % 7]} ${dia(f)}: ${nomPunto(p) || "sin punto"}`, () => moverDia(a, p, f)); }
   if ((t.id === "d1" || t.id === "d2") && tramo && t.value) { const a = persona(ED.id), n = [$("d1").value, $("d2").value], { c, d } = tramo; if (n[1] < n[0]) n[1] = n[0]; cambiar(ESTATUS[c], () => ponTramo(a, c, d, n[0], n[1])); tramo = { c, d: n }; return pintarMenu(); }
   if (t.id === "irfecha" && t.value) irA(t.value);
 }
@@ -272,7 +282,7 @@ async function ponerAlDia() {
   ponHoy();
   if (hoy !== S.hoy && !ED.on && !hoja.hojaAbierta()) { if (S.sel === hoy) S.sel = S.hoy; puntosAlDia(); pintar(); }
   if (sinGuardar()) return subir();
-  if (ED.on || hoja.hojaAbierta() || fotos.abierta() || fotos.hay() || (document.activeElement?.id === "com" && $("com").value)) return;
+  if (ED.on || lista.abierta() || hoja.hojaAbierta() || fotos.abierta() || fotos.hay() || (document.activeElement?.id === "com" && $("com").value)) return;
   try { if (await traer()) pintar(); } catch { /* sin conexión: se reintenta solo */ }
 }
 async function arrancar() {
@@ -291,6 +301,7 @@ export function iniciarApp() {
   hoja.conectar(cambiar, avisar);
   fotos.conectar(cambiar, avisar, (id, f, k) => { S.vista = "marcas"; S.sel = f; editar(id, f, k); });
   fotos.iniciar();
+  lista.iniciar();
   document.addEventListener("click", clic);
   document.addEventListener("keydown", tecla);
   document.addEventListener("pointerover", mouseTip);

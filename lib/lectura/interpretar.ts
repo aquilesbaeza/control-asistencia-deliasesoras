@@ -33,8 +33,8 @@ function nombres(rs: Renglon[], lista: Asesora[]) {
     for (const p of partes) {
       let m = 0, i = -1, pega = false;
       libres.forEach((l, j) => {
-        // Dos palabras leídas juntas ("ROJASCAMPOS") o una cortada en el borde ("AINA").
-        const junta = p.length > 3 && l.length > p.length && l.includes(p), v = Math.max(parecido(l, p), junta ? 0.95 : l.length > 3 && p.includes(l) ? (l.length / p.length) * 0.95 : 0);
+        // Dos palabras leídas juntas ("ROJASCAMPOS") o una cortada en el borde ("AINA") o tapada al final ("BARBERI").
+        const junta = p.length > 3 && l.length > p.length && l.includes(p), v = Math.max(parecido(l, p), junta ? 0.95 : l.length > 3 && p.includes(l) ? (l.length / p.length) * 0.95 : 0, l.length > 5 && p.length > 5 && l.slice(0, 6) === p.slice(0, 6) ? 0.72 : 0);
         if (v > m) { m = v; i = j; pega = junta; }
       });
       if (m < 0.7) continue;

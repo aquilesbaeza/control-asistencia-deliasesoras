@@ -24,6 +24,7 @@ App web para llevar las marcas, visitas y el reporte mensual de las deliasesoras
 | `lib/cliente/vistas.ts` | Pantallas |
 | `lib/cliente/previa.ts` | Vista previa editable de los Excel (Reporte) |
 | `lib/cliente/hojas.ts` | Ventanas de mover, editar, agregar, eliminar |
+| `lib/cliente/lista.ts` | Lista con buscador para elegir persona o punto |
 | `lib/cliente/app.ts` | Clics, teclado y arranque |
 | `lib/cliente/exportar.ts` | Datos de cada Excel |
 | `lib/cliente/fotos.ts` | Subir, revisar y guardar marcas desde fotos |

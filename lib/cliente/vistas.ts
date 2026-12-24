@@ -1,19 +1,18 @@
 /** Pantallas: devuelven HTML a partir de los datos. En la compu, tablas; en el celular, una lista del día elegido. */
-import { DIAS, ESTATUS, S, backups, delMes, dia, diasMes, dow, estatus, falta, feriado, hcorta, horarioDia, horarioSemana, marca, MESES, mesDe, norm, porZona, puntoDe, puntos, referencia, semana, titulo, tituloMes, visitada, type Persona } from "./datos";
+import { DIAS, ESTATUS, S, backups, delMes, dia, diasMes, dow, estatus, falta, feriado, hcorta, horarioDia, horarioSemana, marca, MESES, mesDe, nomPunto, norm, persona, porZona, puntoDe, referencia, semana, titulo, tituloMes, visitada, type Persona } from "./datos";
 import { reporte } from "./previa";
 
 export const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const svg = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const I = {
   mas: svg('<path d="M12 5v14M5 12h14"/>'),
-  girar: svg('<path d="M19 12a7 7 0 1 1-2.200-5.100L19.500 9.500M19.500 4.500v5h-5"/>'),
-  menos: svg('<path d="M5 12h14"/>'),
   foto: svg('<path d="M4 8.500h3.500L9 6h6l1.500 2.500H20V19H4z"/><circle cx="12" cy="13.200" r="3.300"/>'),
   basura: svg('<path d="M4 7h16M9 7V4h6v3M6.500 7l.900 13h9.200l.900-13M10 11v5M14 11v5"/>'),
   excel: svg('<path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/>'),
   fer: svg('<rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 9.500h17M8.500 3v4M15.500 3v4"/><path d="m12 11.300 1.050 2.150 2.350.330-1.700 1.650.410 2.350L12 16.660l-2.110 1.120.410-2.350-1.700-1.650 2.350-.330z" fill="currentColor" stroke-width="1"/>'),
   lupa: svg('<circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/>'),
   izq: svg('<path d="m14.500 6-6 6 6 6"/>'),
+  baja: svg('<path d="m7 10 5 5 5-5"/>'),
   der: svg('<path d="m9.500 6 6 6-6 6"/>'),
   x: svg('<path d="m6.500 6.500 11 11M17.500 6.500l-11 11"/>'),
   ok: svg('<path d="m5.500 12.500 4.200 4.200L18.500 8"/>'),
@@ -28,11 +27,21 @@ export const ED = { on: false, id: 0, f: "", k: "e" as "e" | "s", busca: false }
 export const llave = (a: Persona, f: string) => `data-q="${esc(norm(a.nombre + " " + puntoDe(a, f)))}" data-fila="${a.id}"`;
 /** Quien ya tiene baja no estorba en la semana actual; en las anteriores sí aparece. */
 const activas = (fs: string[]) => delMes(mesDe(S.sel)).filter((a) => !(a.baja && a.baja <= S.hoy && fs[fs.length - 1] >= S.hoy));
-const opciones = (v: string) => `<option value="">Sin punto</option>${puntos().map((p) => `<option ${p === v ? "selected" : ""}>${esc(p)}</option>`).join("")}<option value="__nuevo">+ Punto nuevo</option>`;
-export const puntoDia = (a: Persona, f: string) => { const p = puntoDe(a, f); return `<label class="pd${p ? "" : " vacio"}"><span>${esc(p ? titulo(p) : "Punto")}</span><select data-pd="${a.id}:${f}" aria-label="Punto de ${esc(titulo(a.nombre))}, día ${dia(f)}">${opciones(p)}</select></label>`; };
+/** Campo que abre la lista de personas o de puntos (lista.ts). */
+export const etiqueta = (modo: string, v: string) => (!v ? "Elegir" : esc(modo === "personas" ? titulo(persona(v).nombre) : nomPunto(v)));
+export const elige = (id: string, modo: "personas" | "puntos", v = "", extra = "") => `<button type="button" class="sel${v ? "" : " vacio"}" id="${id}" value="${esc(v)}" data-lista="${modo}" aria-haspopup="listbox" ${extra}><span class="et">${etiqueta(modo, v)}</span>${I.baja}</button>`;
+/** Nombre y primer apellido: los dos últimos son los apellidos. */
+const corto = (n: string) => { const p = n.split(" "); return p.length < 3 ? p : [p[0], p[p.length - 2]]; };
+/** Cómo se ve una persona o un punto en las listas. */
+export const fichaPersona = (a: Persona, f = S.hoy) => { const p = puntoDe(a, f); return `<i class="ini">${esc(corto(a.nombre).map((x) => x[0]).join(""))}</i><span class="q"><b>${esc(titulo(a.nombre))}</b><small>${a.bk ? `Backup${p ? `, ${esc(nomPunto(p))}` : ""}` : esc(nomPunto(p) || "Sin punto")}</small></span>`; };
+export const fichaPunto = (p: string, f = S.hoy) => {
+  const [, m, r] = p.match(/^(MXM|WALMART)\s+(.+)$/) || [, "", p], l = delMes(mesDe(f)).filter((a) => puntoDe(a, f) === p && !(a.baja && a.baja <= f));
+  return `<i class="ini ${m ? (m === "MXM" ? "mxm" : "wal") : ""}">${m === "MXM" ? "MXM" : m ? "WM" : esc(p[0])}</i><span class="q"><b>${esc(nomPunto(r))}</b><small>${l.length ? esc(l.slice(0, 2).map((a) => titulo(corto(a.nombre).join(" "))).join(", ")) + (l.length > 2 ? ` y ${l.length - 2} más` : "") : "Sin asesora"}</small></span>`;
+};
+export const puntoDia = (a: Persona, f: string) => { const p = puntoDe(a, f); return `<button type="button" class="pd${p ? "" : " vacio"}" value="${esc(p)}" data-lista="puntos" data-vacio data-f="${f}" data-pd="${a.id}:${f}" aria-haspopup="listbox" aria-label="Punto de ${esc(titulo(a.nombre))}, día ${dia(f)}: ${esc(p ? nomPunto(p) : "sin punto")}"><span class="et">${esc(p ? nomPunto(p) : "Punto")}</span></button>`; };
 const quien = (a: Persona, f: string) => {
   const p = puntoDe(a, f);
-  return `<button class="nom" data-nm="${a.id}">${esc(titulo(a.nombre))}</button>${!a.bk ? `<button class="pto" data-pto="${a.id}">${p ? esc(p) : "Sin punto"}</button>` : ""}`;
+  return `<button class="nom" data-nm="${a.id}">${esc(titulo(a.nombre))}</button>${!a.bk ? `<button class="pto" data-pto="${a.id}">${p ? esc(nomPunto(p)) : "Sin punto"}</button>` : ""}`;
 };
 
 /* ---------- Encabezado ---------- */
@@ -44,9 +53,8 @@ const periodo = () => {
 const cabecera = () => `<header class="cab"><img class="logo" src="/trixo.png" alt="Trixo" width="76" height="38">
   <nav aria-label="Secciones">${(["marcas", "visitas", "reporte"] as const).map((v) => `<button data-ir="${v}" ${S.vista === v ? 'aria-current="page"' : ""}>${I[v]}<span>${v[0].toUpperCase() + v.slice(1)}</span></button>`).join("")}</nav>
   ${periodo()}
-  <label class="bus">${I.lupa}<input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Buscar" aria-label="Buscar nombre o punto" value="${esc(S.q)}"></label>
-  ${S.vista === "marcas" ? `<button class="ic cel" data-act="fotos" data-n="${S.fotos || ""}" data-tip="Subir fotos" aria-label="Subir fotos de marcas">${I.foto}</button>` : ""}
-  <div class="acc"><button class="ic azul" data-act="excel" data-tip="Descargar Excel" aria-label="Descargar los 3 Excel">${I.excel}</button><button class="ic amar" data-act="feriados" data-tip="Feriados" aria-label="Feriados">${I.fer}</button><button class="ic basura" data-act="basura" data-tip="Eliminar" aria-label="Eliminar">${I.basura}</button><button class="ic mas" data-act="agregar" data-tip="Agregar" aria-label="Agregar">${I.mas}</button></div>
+  <label class="bus">${I.lupa}<input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Buscar punto o persona" aria-label="Buscar punto o persona" value="${esc(S.q)}"></label>
+  <div class="acc"><button class="ic cel" data-act="fotos" data-n="${S.fotos || ""}" data-tip="Subir fotos" aria-label="Subir fotos de marcas">${I.foto}</button><button class="ic azul" data-act="excel" data-tip="Descargar Excel" aria-label="Descargar los 3 Excel">${I.excel}</button><button class="ic amar" data-act="feriados" data-tip="Feriados" aria-label="Feriados">${I.fer}</button><button class="ic basura" data-act="basura" data-tip="Eliminar" aria-label="Eliminar">${I.basura}</button><button class="ic mas" data-act="agregar" data-tip="Agregar" aria-label="Agregar">${I.mas}</button></div>
 </header>`;
 const tira = () => `<div class="tira" role="tablist" aria-label="Día">${semana(S.sel).map((f, i) => `<button role="tab" data-dia="${f}" aria-selected="${f === S.sel}" class="${f === S.hoy ? "hoy" : ""}${feriado(f) ? " fer" : ""}"><small>${DIAS[i]}</small>${dia(f)}</button>`).join("")}</div>`;
 

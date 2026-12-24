@@ -1,7 +1,8 @@
 /** Fotos de marcas: subir una o muchas, leerlas, corregir con la foto ampliada y guardar. Las fotos no salen del dispositivo ni se guardan. */
-import { DIAS, GRACIA, S, claveFalta, corta, delMes, dow, falta as faltaDe, hcorta, horarioDia, leerHora, marca, mesDe, mins, persona, ponMarca, puntoDe, titulo } from "./datos";
+import { DIAS, GRACIA, S, claveFalta, corta, delMes, dow, falta as faltaDe, hcorta, horarioDia, leerHora, marca, mesDe, mins, nomPunto, persona, ponMarca, puntoDe, titulo } from "./datos";
 import { leerFoto, soltar } from "../lectura/leer";
-import { I, esc, guia } from "./vistas";
+import { I, elige, esc, guia } from "./vistas";
+import { poner } from "./lista";
 
 interface Foto { n: number; archivo: File; url: string; mini: string; leida: boolean; id: number | null; parecidas: number[]; f: string; h: string; k: "e" | "s"; vista: boolean; nota: string; giro: number }
 let cola: Foto[] = [], serie = 0, leyendo = false, total = 0, on = false, act: Foto | null = null, detalle = false;
@@ -120,11 +121,11 @@ function pintarFoto() {
   const el = $<HTMLElement>("fd"), x = act;
   if (!on || !el) return;
   if (!x) { el.innerHTML = ""; return; }
-  const i = cola.indexOf(x), q = falta(x), gente = delMes(mesDe(x.f || S.hoy)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const i = cola.indexOf(x), q = falta(x);
   el.innerHTML = `<header><button class="ic vol" data-f="volver" aria-label="Volver a la lista">${I.izq}</button><div class="paso"><button class="ic" data-f="paso:-1" aria-label="Foto anterior" ${i ? "" : "disabled"}>${I.izq}</button><span>${i + 1} de ${cola.length}</span><button class="ic" data-f="paso:1" aria-label="Foto siguiente" ${i < cola.length - 1 ? "" : "disabled"}>${I.der}</button></div><button class="ic basura" data-f="quitar" aria-label="Quitar foto">${I.basura}</button></header>
-  <div class="visor" id="visor"><img src="${x.url}" alt="Foto de la marca" draggable="false"><div class="zz"><button data-f="girar" aria-label="Girar">${I.girar}</button><button data-f="zoom:-1" aria-label="Alejar">${I.menos}</button><button data-f="zoom:1" aria-label="Acercar">${I.mas}</button></div></div>
+  <div class="visor" id="visor"><img src="${x.url}" alt="Foto de la marca" draggable="false"></div>
   <form id="ffoto" novalidate>${q ? `<p class="fal">${esc(q)}</p>` : ""}
-    <label class="f"><span>Nombre</span><select id="xn"><option value="">Elegir</option>${gente.map((a) => `<option value="${a.id}" ${a.id === x.id ? "selected" : ""}>${esc(titulo(a.nombre))}</option>`).join("")}</select></label>
+    <label class="f"><span>Nombre</span>${elige("xn", "personas", x.id != null ? String(x.id) : "", `data-f="${x.f || S.hoy}" data-par="${x.parecidas.join(",")}"`)}</label>
     ${x.id == null && x.parecidas.length ? `<div class="par">${x.parecidas.map((id) => `<button type="button" data-f="es:${id}">${esc(titulo(persona(id).nombre))}</button>`).join("")}</div>` : ""}
     <div class="seg">${(["e", "s"] as const).map((k) => `<label><input type="radio" name="xk" value="${k}" ${x.k === k ? "checked" : ""}><span>${k === "e" ? "Entrada" : "Salida"}</span></label>`).join("")}</div>
     <div class="dos"><label class="f"><span>Hora</span><input id="xh" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" placeholder="${x.id != null && x.f ? guia(persona(x.id), x.f, x.k) : "900"}" value="${hcorta(x.h)}"></label><label class="f"><span>Día</span><input id="xf" type="date" max="${S.hoy}" value="${x.f}"></label></div>
@@ -134,9 +135,10 @@ function pintarFoto() {
   if (x.leida && matchMedia("(hover: hover)").matches) (x.id == null ? $("xn") : $("xh")).focus({ preventScroll: true });
 }
 
-/* ---------- Zoom: rueda, dos dedos, doble toque o botones ---------- */
+/* ---------- Zoom: un toque acerca ahí mismo y otro aleja; también dos dedos o la rueda ---------- */
 let Z = { z: 1, x: 0, y: 0 };
 const dedos = new Map<number, { x: number; y: number }>();
+let toque: { x: number; y: number } | null = null;
 function ajustar(z: number, x: number, y: number) {
   const v = $<HTMLElement>("visor"), i = v?.querySelector("img");
   if (!v || !i) return;
@@ -153,17 +155,20 @@ const enVisor = (e: Event) => !!(e.target as HTMLElement).closest?.("#visor") &&
 export function iniciar() {
   const el = $<HTMLElement>("fotos"), suave = (s: boolean) => el.classList.toggle("suave", s);
   el.addEventListener("wheel", (e) => { if (!enVisor(e)) return; e.preventDefault(); suave(false); const p = local(e); acercar(Math.exp(-e.deltaY / 300), p.x, p.y); }, { passive: false });
-  el.addEventListener("dblclick", (e) => { if (!enVisor(e)) return; suave(true); const p = local(e); if (Z.z > 1) ajustar(1, 0, 0); else acercar(3, p.x, p.y); });
-  el.addEventListener("pointerdown", (e) => { if (!enVisor(e)) return; suave(false); dedos.set(e.pointerId, local(e)); $("visor").setPointerCapture(e.pointerId); });
+  el.addEventListener("pointerdown", (e) => { if (!enVisor(e)) return; dedos.set(e.pointerId, local(e)); toque = dedos.size === 1 && !e.button ? local(e) : null; $("visor").setPointerCapture(e.pointerId); });
   el.addEventListener("pointermove", (e) => {
     const a = dedos.get(e.pointerId);
     if (!a) return;
-    const b = local(e), otro = [...dedos].find(([i]) => i !== e.pointerId)?.[1];
+    const b = local(e);
+    if (toque && Math.hypot(b.x - toque.x, b.y - toque.y) < 8) return;
+    toque = null; suave(false);
+    const otro = [...dedos].find(([i]) => i !== e.pointerId)?.[1];
     if (otro) { const d = (p: { x: number; y: number }) => Math.hypot(p.x - otro.x, p.y - otro.y) || 1; acercar(d(b) / d(a), (b.x + otro.x) / 2, (b.y + otro.y) / 2); }
     else ajustar(Z.z, Z.x + b.x - a.x, Z.y + b.y - a.y);
     dedos.set(e.pointerId, b);
   });
-  for (const t of ["pointerup", "pointercancel"] as const) el.addEventListener(t, (e) => dedos.delete(e.pointerId));
+  el.addEventListener("pointerup", (e) => { dedos.delete(e.pointerId); if (!toque) return; suave(true); if (Z.z > 1) ajustar(1, 0, 0); else acercar(3, toque.x, toque.y); toque = null; });
+  el.addEventListener("pointercancel", (e) => { dedos.delete(e.pointerId); toque = null; });
   // En la compu también se pueden arrastrar las fotos a la ventana.
   addEventListener("popstate", atras);
   addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
@@ -209,9 +214,7 @@ export function clic(x: string) {
     case "paso": return elegir(cola[cola.indexOf(act!) + +v] ?? act!);
     case "revisar": detalle = true; $("fotos").classList.add("det"); return elegir(cola.find((y) => falta(y)));
     case "quitar": { const i = cola.indexOf(act!); quitar(act!); if (!cola.length) return cerrar(); return elegir(cola[Math.min(i, cola.length - 1)]); }
-    case "zoom": { const e = $("visor"); $("fotos").classList.add("suave"); return acercar(+v > 0 ? 1.7 : 1 / 1.7, e.clientWidth / 2, e.clientHeight / 2); }
-    case "girar": { const x = act!; return void girar(x, 90).then(() => { if (act !== x) return; $<HTMLImageElement>("visor").querySelector("img")!.src = x.url; ajustar(1, 0, 0); pintarLista(); }); }
-    case "es": $("xn").value = v; return $("xh").focus();
+    case "es": poner($<HTMLButtonElement>("xn"), v); return $("xh").focus();
     case "guardar": return guardar();
     case "quitaf": { const [id, f, m] = x.slice(7).split(":"), y = document.querySelector("#fotos .fl")!.scrollTop; cambiar("Falta quitada", () => { (S.datos.autos ??= {})[claveFalta(persona(id), f, m as "e" | "s")] = ""; }); pintar(); document.querySelector("#fotos .fl")!.scrollTop = y; return; }
     case "ir": { const [id, f, m] = x.slice(3).split(":"); salir(); history.back(); return irAMarca(+id, f, m as "e" | "s"); }
@@ -223,7 +226,7 @@ export const escribe = (t: HTMLElement) => t.classList.remove("mal");
 function verResumen() {
   const uno = (f: string) => {
     const g = delMes(mesDe(f));
-    const de = (t: string, k: "e" | "s", q: string, l = g.filter((a) => faltaDe(a, f, k) === q)) => (l.length ? `<h3>${t} <span>${l.length}</span></h3>${l.map((a) => `<div class="ft"><button class="q" data-f="ir:${a.id}:${f}:${k}"><b class="nom">${esc(titulo(a.nombre))}</b><small>${esc(puntoDe(a, f) || "Sin punto")}</small></button><b class="ho mal">${hcorta(marca(a, f)?.[k])}</b><small class="de">${hcorta(horarioDia(a, f)[k])}</small><button class="eq" data-f="quitaf:${a.id}:${f}:${k}" aria-label="Quitar falta de ${esc(titulo(a.nombre))}">${I.x}</button></div>`).join("")}` : "");
+    const de = (t: string, k: "e" | "s", q: string, l = g.filter((a) => faltaDe(a, f, k) === q)) => (l.length ? `<h3>${t} <span>${l.length}</span></h3>${l.map((a) => `<div class="ft"><button class="q" data-f="ir:${a.id}:${f}:${k}"><b class="nom">${esc(titulo(a.nombre))}</b><small>${esc(nomPunto(puntoDe(a, f)) || "Sin punto")}</small></button><b class="ho mal">${hcorta(marca(a, f)?.[k])}</b><small class="de">${hcorta(horarioDia(a, f)[k])}</small><button class="eq" data-f="quitaf:${a.id}:${f}:${k}" aria-label="Quitar falta de ${esc(titulo(a.nombre))}">${I.x}</button></div>`).join("")}` : "");
     const s = de("Tardías", "e", "mal") + de("Salidas antes de hora", "s", "mal") + de("No marcó entrada", "e", "sin") + de("No marcó salida", "s", "sin");
     return `<h2 class="dd">${diaTxt(f)}</h2>${s || `<p class="bien">${I.ok}Todas marcaron a tiempo</p>`}`;
   };
