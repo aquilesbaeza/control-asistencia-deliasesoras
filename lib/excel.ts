@@ -407,7 +407,7 @@ interface FilaSemana {
   nombre: string;
   he: string; // horario de entrada y salida, "8:00"
   hs: string;
-  celdas: { e: string; s: string; codigo: number | null; tardia: boolean; sant?: boolean }[]; // e y s ya en formato "8:44"
+  celdas: { e: string; s: string; codigo: number | null; fe: string; fs: string }[]; // fe y fs: "mal" (tarde o antes de hora), "sin" (no marcó). e y s ya en formato "8:44"
 }
 
 export interface EntradaSemana {
@@ -419,7 +419,7 @@ export interface EntradaSemana {
   fer?: boolean[];
   /** Ya ordenadas por zona. */
   filas: (FilaSemana & { punto: string; zona: string })[];
-  /** Tardías y salidas anticipadas de la semana: [nombre, día, comentario]. Solo en este Excel (no en el del mes). */
+  /** Tardías, salidas antes de hora y sin marcar, de la semana: [nombre, día, comentario]. Solo en este Excel (no en el del mes). */
   avisos?: string[][];
   /** Cambios de horario, punto o libre que empiezan en la semana (un texto cada uno). */
   cambios?: string[];
@@ -502,12 +502,12 @@ function hojaSemana(wb: ExcelJS.Workbook, nombre: string, e: EntradaSemana) {
         if (backup) une(r, a, r, a + 1, d2((f.puntos || [])[i] || "") || null, vacio || "F3F5F6");
         if (c.e || c.s) {
           const k = COLOR[c.codigo || 1];
-          pon(ws.getCell(rh, a), c.e || "—", k, c.tardia ? rojo : {});
-          pon(ws.getCell(rh, a + 1), c.s || "—", k, c.sant ? rojo : {});
+          pon(ws.getCell(rh, a), c.e || (c.fe ? "No marcó" : "—"), c.fe === "sin" ? "FBE3DB" : k, c.fe ? rojo : {});
+          pon(ws.getCell(rh, a + 1), c.s || (c.fs ? "No marcó" : "—"), c.fs === "sin" ? "FBE3DB" : k, c.fs ? rojo : {});
         } else if (c.codigo) une(rh, a, rh, a + 1, NOMBRE[c.codigo], COLOR[c.codigo]);
         else {
-          pon(ws.getCell(rh, a), null, vacio);
-          pon(ws.getCell(rh, a + 1), null, vacio);
+          pon(ws.getCell(rh, a), c.fe ? "No marcó" : null, c.fe ? "FBE3DB" : vacio, c.fe ? rojo : {});
+          pon(ws.getCell(rh, a + 1), c.fs ? "No marcó" : null, c.fs ? "FBE3DB" : vacio, c.fs ? rojo : {});
         }
       });
       r = rh + 1;
@@ -521,9 +521,9 @@ function hojaSemana(wb: ExcelJS.Workbook, nombre: string, e: EntradaSemana) {
     ws.getCell(r, 1).font = { bold: true, size: 11 };
     r = tabla(encabezado(r + 1, true), e.bk, true);
   }
-  // Tardías y salidas anticipadas: Nombre (Punto+Nombre), Día (Horario) y el comentario en el resto.
+  // Faltas de marca: Nombre (Punto+Nombre), Día (Horario) y el comentario en el resto.
   if (e.avisos && e.avisos.length)
-    r = secciones(ws, r, ult, [{ titulo: "Tardías y salidas anticipadas", color: "F6B9A2", cab: ["Nombre", "Día", "Comentario"], filas: e.avisos }], [[1, 2], [c0, c0 + 1], [dc, ult]], 1);
+    r = secciones(ws, r, ult, [{ titulo: "Tardías, salidas antes de hora y sin marcar", color: "F6B9A2", cab: ["Nombre", "Día", "Comentario"], filas: e.avisos }], [[1, 2], [c0, c0 + 1], [dc, ult]], 1);
   if (e.cambios && e.cambios.length)
     secciones(ws, r, ult, [{ titulo: "Cambios de la semana", color: "E3ECEF", cab: ["Cambio"], filas: e.cambios.map((t) => [t]) }]);
   bordes(ws);

@@ -1,6 +1,6 @@
 /** Arma lo que va en cada Excel y lo descarga. El formato lo pone lib/excel.ts. */
 import type { EntradaExcel, EntradaSemana } from "../excel";
-import { DIAS, MESES, S, antes, avisos, backups, cambios, delMes, dia, diasMes, dow, estatus, feriado, hcorta, horarioSemana, marca, mesDe, nombreX, porZona, puntoDe, referencia, secciones, semana, tarde, titulo, tituloMes, visitada, type Persona } from "./datos";
+import { DIAS, MESES, S, avisos, backups, cambios, delMes, dia, diasMes, dow, estatus, falta, feriado, hcorta, horarioSemana, marca, mesDe, nombreX, porZona, puntoDe, referencia, secciones, semana, titulo, tituloMes, visitada, type Persona } from "./datos";
 
 /** Avisos y cambios de la semana, ya con lo corregido a mano. */
 export const notasSemana = () => { const sem = semana(S.sel), l = delMes(mesDe(S.sel)); return { avisos: avisos([...porZona(l, referencia(sem)).map((x) => x.a), ...backups(l)], sem), cambios: cambios(l, sem[0], sem[6]) }; };
@@ -9,7 +9,7 @@ export function datosSemana(): EntradaSemana & { tipo: string } {
   const sem = semana(S.sel), lista = delMes(mesDe(S.sel)), ref = referencia(sem), zonas = porZona(lista, ref);
   const fila = (a: Persona) => {
     const h = horarioSemana(a, sem[0]);
-    return { nombre: titulo(a.nombre), he: hcorta(h.e) || "—", hs: hcorta(h.s) || "—", celdas: sem.map((f) => ({ e: hcorta(marca(a, f)?.e), s: hcorta(marca(a, f)?.s), codigo: estatus(a, f) || null, tardia: tarde(a, f), sant: antes(a, f) })) };
+    return { nombre: titulo(a.nombre), he: hcorta(h.e) || "—", hs: hcorta(h.s) || "—", celdas: sem.map((f) => ({ e: hcorta(marca(a, f)?.e), s: hcorta(marca(a, f)?.s), codigo: estatus(a, f) || null, fe: falta(a, f, "e"), fs: falta(a, f, "s") })) };
   };
   const fin = sem[6], n = notasSemana();
   return {

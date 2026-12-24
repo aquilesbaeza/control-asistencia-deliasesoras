@@ -1,5 +1,5 @@
 /** Reporte: las tres hojas de Excel tal como van a salir, con los colores de la plantilla. Todo se corrige tocándolo ahí mismo. */
-import { DIAS, ESTATUS, S, antes, backups, delMes, dia, diasMes, dow, estatus, feriado, hcorta, horarioSemana, marca, mesDe, nombreX, porZona, puntoDe, referencia, secciones, semana, tarde, titulo, tituloMes, visitada, type Persona } from "./datos";
+import { DIAS, ESTATUS, S, backups, delMes, dia, diasMes, dow, estatus, falta, feriado, hcorta, horarioSemana, marca, mesDe, nombreX, porZona, puntoDe, referencia, secciones, semana, titulo, tituloMes, visitada, type Persona } from "./datos";
 import { notasSemana } from "./exportar";
 import { ED, I, campo, editando, esc, llave, puntoDia } from "./vistas";
 
@@ -40,14 +40,14 @@ function sem() {
   const cel = (a: Persona, f: string) => {
     const m = marca(a, f), c = estatus(a, f), ed = editando(a, f, "e") || editando(a, f, "s"), fe = feriado(f) ? " fer" : "";
     if (!m && !ed && c) return `<td colspan="2" class="s${c}" data-c="${a.id}:${f}:e">${ESTATUS[c]}</td>`;
-    return (["e", "s"] as const).map((k) => { const e = editando(a, f, k), mal = k === "e" ? tarde(a, f) : antes(a, f); return `<td class="${m ? `s${c || 1}` : fe}${mal ? " mal" : ""}${e ? " ed" : ""}" data-c="${a.id}:${f}:${k}">${e ? campo(a, f, k) : hcorta(m?.[k]) || (m ? "—" : "")}</td>`; }).join("");
+    return (["e", "s"] as const).map((k) => { const e = editando(a, f, k), q = falta(a, f, k); return `<td class="${m ? `s${c || 1}` : fe}${q ? ` mal${q === "sin" ? " sm" : ""}` : ""}${e ? " ed" : ""}" data-c="${a.id}:${f}:${k}">${e ? campo(a, f, k) : hcorta(m?.[k]) || (q ? "No marcó" : m ? "—" : "")}</td>`; }).join("");
   };
   const hor = (a: Persona, r = "") => { const h = horarioSemana(a, s[0]); return [h.e, h.s].map((t) => `<td${r}><button data-hor="${a.id}">${hcorta(t) || "—"}</button></td>`).join(""); };
   const cab = (b: boolean) => `<tr>${b ? '<th colspan="2" rowspan="2" class="cx osc">Nombre</th>' : '<th rowspan="2" class="cp osc">Punto</th><th rowspan="2" class="cx osc">Nombre</th>'}<th colspan="2">Horario</th>${s.map((f, i) => `<th colspan="2" class="${feriado(f) ? "fer" : ""}${f === S.hoy ? " hoy" : ""}">${DIAS[i]} ${dia(f)}</th>`).join("")}</tr><tr class="r2">${["", ...s].map((f) => `<th class="${f && feriado(f) ? "fer" : ""}">Entrada</th><th class="${f && feriado(f) ? "fer" : ""}">Salida</th>`).join("")}</tr>`;
   const w = ["cp", "cn", ...Array(16).fill("ch2")];
   return tabla(w, cab(false), filas(lista, ref, 18, (a) => `<tr ${llave(a, ref)}>${celP(a, puntoDe(a, ref))}${celN(a, titulo(a.nombre))}${hor(a)}${s.map((f) => cel(a, f)).join("")}</tr>`)) +
     (bk.length ? `<h2 class="xt">Backups</h2>${tabla(w, cab(true), bk.map((a) => `<tr ${llave(a, ref)}>${celN(a, titulo(a.nombre), 'colspan="2" rowspan="2"')}${hor(a, ' rowspan="2"')}${s.map((f) => `<td colspan="2" class="pp">${puntoDia(a, f)}</td>`).join("")}</tr><tr ${llave(a, ref)}>${s.map((f) => cel(a, f)).join("")}</tr>`).join(""))}` : "") +
-    (x.avisos.length ? seccion("Tardías y salidas anticipadas", "F6B9A2", ["Nombre", "Día", "Comentario"], x.avisos.map((n) => [n.n, n.d, n.t]), () => "", "", [], x.avisos.map((n) => n.k)) : "") +
+    (x.avisos.length ? seccion("Tardías, salidas antes de hora y sin marcar", "F6B9A2", ["Nombre", "Día", "Comentario"], x.avisos.map((n) => [n.n, n.d, n.t]), () => "", "", [], x.avisos.map((n) => n.k)) : "") +
     (x.cambios.length ? seccion("Cambios de la semana", "E3ECEF", ["Cambio"], x.cambios.map((n) => [n.t]), () => "", "", [], x.cambios.map((n) => n.k)) : "");
 }
 

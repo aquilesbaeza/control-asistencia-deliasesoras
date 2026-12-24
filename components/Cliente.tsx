@@ -12,6 +12,8 @@ export default function Cliente() {
       <div id="menu" role="dialog" aria-label="Estatus del día" />
       <div id="velo" />
       <div id="hoja" role="dialog" aria-modal="true" />
+      <div id="fotos" role="dialog" aria-modal="true" aria-label="Fotos de marcas" />
+      <input id="subefotos" type="file" accept="image/*" multiple hidden />
       <div id="aviso" role="status" />
       <div id="tip" aria-hidden="true" />
       <div id="inicio">

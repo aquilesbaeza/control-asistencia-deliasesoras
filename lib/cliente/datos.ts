@@ -46,6 +46,8 @@ export const S = {
   datos: vacios(),
   hoy: "",
   sel: "",
+  /** Fotos subidas que todavía no se guardan. */
+  fotos: 0,
   vista: "marcas" as "marcas" | "visitas" | "reporte",
   q: "",
   /** Hoja de Excel que se ve en Reporte. */
@@ -109,7 +111,10 @@ export const estatus = (a: Persona, f: string): number | null => {
   if (marca(a, f)) return 1;
   return libreFijo(a, f) && !libreMovido(a, f) ? 4 : null;
 };
+/** Conteo por día que dura lo que tarda en pintarse la pantalla. */
+const cuentas = new Map<string, boolean>();
 export const ponMarca = (a: Persona, f: string, k: "e" | "s", h: string | null) => {
+  cuentas.clear();
   const m = ((S.datos.marcas[f] ??= {})[a.id] ??= {});
   if (!h) { delete m[k]; return; }
   m[k] = h;
@@ -117,7 +122,7 @@ export const ponMarca = (a: Persona, f: string, k: "e" | "s", h: string | null) 
   if (e?.[a.id] != null && e[a.id] !== 1) delete e[a.id];
 };
 /** Un estatus borra las marcas de ese día. 0 deja el día en blanco. */
-export const ponEstatus = (a: Persona, f: string, c: number) => { delete S.datos.marcas[f]?.[a.id]; (S.datos.est[f] ??= {})[a.id] = c; };
+export const ponEstatus = (a: Persona, f: string, c: number) => { cuentas.clear(); delete S.datos.marcas[f]?.[a.id]; (S.datos.est[f] ??= {})[a.id] = c; };
 /** Asistencia sin hora: solo cuando ese día no hay marca. */
 export const ponAsistencia = (a: Persona, f: string) => { const e = (S.datos.est[f] ??= {}); if (marca(a, f)) delete e[a.id]; else e[a.id] = 1; };
 /** Tramo seguido de un mismo estatus alrededor de un día (vacaciones, incapacidad). */
@@ -156,9 +161,32 @@ export const ponLibre = (a: Persona, f: string, w: number) => {
   const l = [...(a.lh ?? [{ d: PRIMERO, w: a.libre }]).filter((x) => x.d < f), { d: f, w }];
   a.lh = l; a.libre = tramoEn(l, S.hoy)!.w;
 };
-/** Tardía: más de 10 minutos después de su entrada. Salida anticipada: antes de su salida, sin margen. */
-export const tarde = (a: Persona, f: string) => { const h = horarioDia(a, f).e, m = marca(a, f); return !!(h && m?.e && mins(m.e) > mins(h) + 10); };
-export const antes = (a: Persona, f: string) => { const h = horarioDia(a, f).s, m = marca(a, f); return !!(h && m?.s && mins(m.s) < mins(h) && (!m.e || mins(m.s) > mins(m.e))); };
+/* ---------- Faltas de marca ---------- */
+/** Minutos de gracia en la entrada. La salida no tiene. */
+export const GRACIA = 5;
+/** Cada falta tiene su clave: al quitarla (permiso de palabra) deja de salir en rojo y en el Excel. Si la hora cambia, se revisa de nuevo. */
+export const claveFalta = (a: Persona, f: string, k: "e" | "s") => { const m = marca(a, f); return m?.[k] ? `${k === "e" ? "t" : "s"}:${a.id}:${f}:${m[k]}` : `n:${a.id}:${f}:${m ? k : "es"}`; };
+/** A quién le toca marcar ese día: activa, sin estatus y con punto (en feriado, solo quien ya marcó). */
+const leToca = (a: Persona, f: string) => !a.oculta && (estatus(a, f) ?? 1) === 1 && S.datos.est[f]?.[a.id] !== 1 && (!a.ingreso || a.ingreso <= f) && (!a.baja || a.baja > f) && !!(marca(a, f) || (!feriado(f) && puntoDe(a, f)));
+/** ¿Ya se cargó al menos la mitad de las entradas (o salidas) del día? Antes de eso, un vacío es una marca por subir, no una falta. */
+const cargado = (f: string, k: "e" | "s") => {
+  if (!cuentas.size) queueMicrotask(() => cuentas.clear());
+  let r = cuentas.get(f + k);
+  if (r == null) { const l = S.datos.asesoras.filter((a) => leToca(a, f)), n = l.filter((a) => marca(a, f)?.[k]).length; cuentas.set(f + k, (r = n > 0 && n * 2 >= l.length)); }
+  return r;
+};
+/** Entró tarde o salió antes ("mal"), o no marcó ("sin"). */
+export const falta = (a: Persona, f: string, k: "e" | "s"): "" | "mal" | "sin" => {
+  const m = marca(a, f), h = horarioDia(a, f)[k], x = m?.[k];
+  let r: "" | "mal" | "sin" = "";
+  if (x) { if (h && (k === "e" ? mins(x) > mins(h) + GRACIA : mins(x) < mins(h) && (!m.e || mins(x) > mins(m.e)))) r = "mal"; }
+  else if (f <= S.hoy && leToca(a, f)) {
+    const d = new Date(), paso = f < S.hoy || (!!h && d.getHours() * 60 + d.getMinutes() > mins(h) + (k === "e" ? GRACIA : 0));
+    if (paso && cargado(f, k)) r = "sin";
+  }
+  return r && S.datos.autos?.[claveFalta(a, f, k)] === "" ? "" : r;
+};
+export const quitarFalta = (a: Persona, f: string) => { for (const c of (["e", "s"] as const).filter((k) => falta(a, f, k)).map((k) => claveFalta(a, f, k))) (S.datos.autos ??= {})[c] = ""; };
 
 /* ---------- Puntos ---------- */
 export const tramosPunto = (a: Persona) => (a.ph?.length ? a.ph : [{ d: PRIMERO, p: a.punto || "" }]);
@@ -340,9 +368,11 @@ export const secciones = (ym: string): Seccion[] => {
 
 /* ---------- Avisos del Excel de la semana ---------- */
 export const avisos = (lista: Persona[], dias: string[]) => conCorreccion(lista.flatMap((a) => dias.flatMap((f) => {
-  const m = marca(a, f), h = horarioDia(a, f), n = titulo(a.nombre) + (a.bk ? " BK" : ""), d = `${DIAS[(dow(f) + 6) % 7]} ${corta(f)}`, r: (Nota & { n: string; d: string })[] = [];
-  if (tarde(a, f)) r.push({ k: `t:${a.id}:${f}:${m!.e}`, n, d, t: `Llegó tarde: entró a las ${ampm(m!.e)} y su horario es a las ${ampm(h.e)}` });
-  if (antes(a, f)) r.push({ k: `s:${a.id}:${f}:${m!.s}`, n, d, t: `Salida anticipada: salió a las ${ampm(m!.s)} y su horario termina a las ${ampm(h.s)}` });
+  const m = marca(a, f), h = horarioDia(a, f), n = titulo(a.nombre) + (a.bk ? " BK" : ""), d = `${DIAS[(dow(f) + 6) % 7]} ${corta(f)}`, r: (Nota & { n: string; d: string })[] = [], e = falta(a, f, "e"), s = falta(a, f, "s");
+  if (e === "mal") r.push({ k: claveFalta(a, f, "e"), n, d, t: `Llegó tarde: entró a las ${ampm(m!.e)} y su horario es a las ${ampm(h.e)}` });
+  if (e === "sin" || (s === "sin" && !m)) r.push({ k: claveFalta(a, f, "e"), n, d, t: e === "sin" ? (s === "sin" ? "No marcó entrada ni salida" : "No marcó entrada") : "No marcó salida" });
+  if (s === "sin" && m) r.push({ k: claveFalta(a, f, "s"), n, d, t: "No marcó salida" });
+  if (s === "mal") r.push({ k: claveFalta(a, f, "s"), n, d, t: `Se fue antes de hora: salió a las ${ampm(m!.s)} y su horario termina a las ${ampm(h.s)}` });
   return r;
 })));
 /** Cambios de punto de las fijas. La columna Punto lleva uno solo (el asignado); el cambio se cuenta aquí. */

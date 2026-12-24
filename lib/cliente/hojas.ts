@@ -104,7 +104,7 @@ export function accion(x: string) {
     case "bk": return listo(a!.bk ? "Pasó a fija" : "Pasó a backup", () => alternarBackup(a!));
     case "quitaprog": return listo("Cambio quitado", () => quitarProgramado(a!));
     case "quitahd": return listo("Horario de la semana", () => ponHorarioDia(a!, H!.f!, null));
-    case "quitacom": return listo("Comentario eliminado", () => { quitarComentario(mesDe(S.sel), v); });
+    case "quitacom": return listo(/^[tsn]:/.test(v) ? "Falta quitada" : "Comentario eliminado", () => { quitarComentario(mesDe(S.sel), v); });
     case "fer": { const l = notas(mesDe(S.sel)).feriados, d = +v, j = l.indexOf(d); if (j < 0) { l.push(d); l.sort((p, q) => p - q); } else l.splice(j, 1); cambiar("", () => {}); document.querySelector(`#hoja [data-h="fer:${d}"]`)?.setAttribute("aria-pressed", String(j < 0)); return; }
   }
 }
