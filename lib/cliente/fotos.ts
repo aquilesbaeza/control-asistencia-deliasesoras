@@ -29,7 +29,7 @@ function falta(x: Foto): string {
   if (no.length) return `Falta ${no.join(no.length > 2 ? ", " : " y ").replace(/, (?=[^,]*$)/, " y ")}`;
   if (x.vista) return "";
   if (x.nota) return x.nota;
-  const ya = guardada(x), otra = cola.find((y) => y !== x && y.id === x.id && y.f === x.f && y.k === x.k && y.h && y.h !== x.h);
+  const ya = guardada(x), otra = cola.find((y) => y !== x && y.id === x.id && y.f === x.f && y.k === x.k && y.h && y.h !== x.h && (!y.nota || y.vista));
   return ya && ya !== x.h ? `Ya tiene ${hcorta(ya)}` : otra ? `Otra foto dice ${hcorta(otra.h)}` : "";
 }
 /** La misma marca otra vez (persona, día, hora y tipo): ya guardada, o en otra foto. Queda la más clara. */
