@@ -205,7 +205,7 @@ function clic(e: MouseEvent) {
   if (t.id === "irfecha") { try { $("irfecha").showPicker(); } catch { /* el navegador abre su propio calendario */ } return; }
   if ((x = de("data-act"))) {
     const k = v(x, "act")!;
-    if (k === "fotos") return fotos.hay() ? fotos.abrir() : $("subefotos").click();
+    if (k === "fotos") return S.fotos ? fotos.abrir() : $("subefotos").click();
     if (k !== "excel") return hoja.abrir({ t: k });
     x.classList.add("carga");
     avisar("Preparando los 3 Excel");
@@ -260,7 +260,8 @@ function escribe(e: Event) {
 }
 function cambio(e: Event) {
   const t = e.target as HTMLInputElement;
-  if (t.id === "subefotos") { if (t.files?.length) fotos.subir([...t.files]); t.value = ""; return; }
+  // El campo se vacía hasta que la copia termina: soltarlo antes puede cortar el permiso de Android.
+  if (t.id === "subefotos") { if (t.files?.length) void fotos.subir([...t.files]).finally(() => { t.value = ""; }); return; }
   if (t.closest("#fotos")) return fotos.escribe(t);
   if (t.closest("#hoja")) return hoja.cambioEnHoja(t);
   if (t.dataset.pd) { const [id, f] = t.dataset.pd.split(":"), a = persona(id), p = t.value; return cambiar(`${DIAS[(dow(f) + 6) % 7]} ${dia(f)}: ${nomPunto(p) || "sin punto"}`, () => moverDia(a, p, f)); }
@@ -282,7 +283,7 @@ async function ponerAlDia() {
   ponHoy();
   if (hoy !== S.hoy && !ED.on && !hoja.hojaAbierta()) { if (S.sel === hoy) S.sel = S.hoy; puntosAlDia(); pintar(); }
   if (sinGuardar()) return subir();
-  if (ED.on || lista.abierta() || hoja.hojaAbierta() || fotos.abierta() || fotos.hay() || (document.activeElement?.id === "com" && $("com").value)) return;
+  if (ED.on || lista.abierta() || hoja.hojaAbierta() || fotos.abierta() || fotos.ocupada() || (document.activeElement?.id === "com" && $("com").value)) return;
   try { if (await traer()) pintar(); } catch { /* sin conexión: se reintenta solo */ }
 }
 async function arrancar() {
@@ -292,6 +293,7 @@ async function arrancar() {
   volverAVista();
   pintar();
   $("inicio").classList.add("off");
+  void fotos.continuar();
   if (matchMedia("(hover: hover)").matches) $("q").focus();
 }
 

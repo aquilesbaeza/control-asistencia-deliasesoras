@@ -1,11 +1,15 @@
-/** Fotos de marcas: subir una o muchas, leerlas, corregir con la foto ampliada y guardar. Las fotos no salen del dispositivo ni se guardan. */
+/** Fotos de marcas: se copian a la memoria de la app, se quitan las repetidas, se leen, se corrigen con la foto ampliada y se guardan. */
 import { DIAS, GRACIA, S, claveFalta, corta, delMes, dow, falta as faltaDe, hcorta, horarioDia, leerHora, marca, mesDe, mins, nomPunto, persona, ponMarca, puntoDe, titulo } from "./datos";
+import * as almacen from "./almacen";
 import { leerFoto, soltar } from "../lectura/leer";
 import { I, elige, esc, guia } from "./vistas";
 import { poner } from "./lista";
 
-interface Foto { n: number; archivo: File; url: string; mini: string; leida: boolean; id: number | null; parecidas: number[]; f: string; h: string; k: "e" | "s"; vista: boolean; nota: string; giro: number }
-let cola: Foto[] = [], serie = 0, leyendo = false, total = 0, on = false, act: Foto | null = null, detalle = false;
+interface Foto extends almacen.Guardada { url: string; giro: number }
+let cola: Foto[] = [], serie = 0, leyendo = false, on = false, act: Foto | null = null, detalle = false, tocada = false;
+/** Lo que se está copiando, lo ya leído de esta tanda, copias exactas quitadas y fotos que el teléfono no entregó. */
+let copiando = 0, copiadas = 0, porCopiar = 0, leidas = 0, copias = 0, malas = 0, verRepes = false;
+let hechas = new Map<string, almacen.Hecha>(), memoria: Promise<void> | null = null;
 let resumen: Set<string> | null = null;
 const dias = new Set<string>();
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
@@ -14,33 +18,82 @@ const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.get
 let cambiar: (msg: string, fn: () => void) => void, avisar: (t: string) => void, irAMarca: (id: number, f: string, k: "e" | "s") => void;
 export const conectar = (c: typeof cambiar, a: typeof avisar, m: typeof irAMarca) => { cambiar = c; avisar = a; irAMarca = m; };
 export const abierta = () => on;
-export const hay = () => cola.length > 0;
+/** Mientras copia o lee no conviene recargar la app; lo pendiente ya está guardado en el dispositivo. */
+export const ocupada = () => copiando > 0 || leyendo;
 
 /* ---------- Qué le falta a cada una ---------- */
 const guardada = (x: Foto) => (x.id != null && x.f ? marca(persona(x.id), x.f)?.[x.k] : undefined);
 function falta(x: Foto): string {
   if (!x.leida) return "";
-  if (x.nota) return x.nota;
-  if (x.id == null) return "Falta el nombre";
-  if (!x.h) return "Falta la hora";
-  if (!x.f) return "Falta el día";
+  const no = [x.id == null && "el nombre", !x.h && "la hora", !x.f && "el día"].filter(Boolean) as string[];
+  if (no.length) return `Falta ${no.join(no.length > 2 ? ", " : " y ").replace(/, (?=[^,]*$)/, " y ")}`;
   if (x.vista) return "";
+  if (x.nota) return x.nota;
   const ya = guardada(x), otra = cola.find((y) => y !== x && y.id === x.id && y.f === x.f && y.k === x.k && y.h && y.h !== x.h);
   return ya && ya !== x.h ? `Ya tiene ${hcorta(ya)}` : otra ? `Otra foto dice ${hcorta(otra.h)}` : "";
 }
-const lista = (x: Foto) => x.leida && !falta(x);
+/** La misma marca otra vez (persona, día, hora y tipo): ya guardada, o en otra foto. Queda la más clara. */
+function repetida(x: Foto): string {
+  if (!x.leida || x.id == null || !x.h || !x.f) return "";
+  if (guardada(x) === x.h) return "Ya guardada";
+  const clara = (y: Foto) => +(!y.nota || y.vista);
+  return cola.some((y) => y !== x && y.leida && y.id === x.id && y.f === x.f && y.k === x.k && y.h === x.h && (clara(y) - clara(x) || x.n - y.n) > 0) ? "Igual a otra foto" : "";
+}
+const grupos = () => {
+  const g = { rev: [] as Foto[], listas: [] as Foto[], espera: [] as Foto[], repes: [] as Foto[] };
+  cola.forEach((x) => (!x.leida ? g.espera : repetida(x) ? g.repes : falta(x) ? g.rev : g.listas).push(x));
+  return g;
+};
+const pendiente = () => grupos().rev[0];
 /** Llega tarde o sale antes, según el horario de ese día. */
 const fuera = (x: Foto) => { const h = x.id != null && x.f && x.h ? horarioDia(persona(x.id), x.f)[x.k] : ""; return h ? (x.k === "e" ? mins(x.h) > mins(h) + GRACIA : mins(x.h) < mins(h)) : false; };
 const diaTxt = (f: string) => `${DIAS[(dow(f) + 6) % 7]} ${corta(f)}`;
 
-/* ---------- Leer ---------- */
-async function miniatura(b: Blob) {
-  const m = await createImageBitmap(b, { resizeWidth: 144, resizeQuality: "medium" }), c = document.createElement("canvas");
-  c.width = m.width; c.height = m.height;
-  c.getContext("2d")!.drawImage(m, 0, 0); m.close();
-  return c.toDataURL("image/jpeg", 0.75);
+/* ---------- Copiar ---------- */
+const guardarFoto = (x: Foto) => void almacen.poner(x);
+/** Recupera lo que quedó pendiente la última vez. */
+const recordar = () => (memoria ??= (async () => {
+  hechas = await almacen.hechas();
+  for (const x of await almacen.todas()) if (!cola.some((y) => y.huella === x.huella)) cola.push({ ...x, url: URL.createObjectURL(x.blob), giro: 0 });
+  cola.sort((a, b) => a.n - b.n);
+  serie = Math.max(serie, ...cola.map((x) => x.n));
+})());
+const enTanda = new Set<string>();
+export async function subir(fs: File[]) {
+  const l = fs.filter((f) => !f.type || f.type.startsWith("image/"));
+  if (!l.length) return;
+  // Lo primero es copiar: en Android el permiso para leer lo elegido vence solo.
+  const base = Math.max(serie, Date.now()); serie = base + l.length;
+  if (!copiando) { copiadas = porCopiar = 0; if (!leyendo) leidas = 0; }
+  if (!on) copias = 0;
+  const otraVez = malas > 0; // vuelve a elegir las que faltaron: las que ya están no se cuentan como repetidas
+  copiando++; porCopiar += l.length; malas = 0; resumen = null;
+  const listas = l.map((f, i) => ({ f, i })), viejas = recordar();
+  abrir();
+  void almacen.justo(l.reduce((t, f) => t + f.size, 0)).then((si) => si && avisar("Queda poco espacio en el dispositivo"));
+  const uno = async () => {
+    for (let q; (q = listas.shift()); ) {
+      try {
+        const c = await almacen.copiar(q.f);
+        await viejas;
+        const h = hechas.get(c.huella), x: Foto = { ...c, n: base + q.i + 1, url: "", leida: false, id: null, parecidas: [], f: "", h: "", k: "e", vista: false, nota: "", giro: 0 };
+        // La misma foto, aunque tenga otro nombre; o una cuya marca ya está guardada.
+        if (enTanda.has(c.huella) || cola.some((y) => y.huella === c.huella) || (h && persona(h.id) && marca(persona(h.id), h.f)?.[h.k] === h.h)) copias += otraVez ? 0 : 1;
+        else if (cola.length >= almacen.TOPE) malas++;
+        else { enTanda.add(c.huella); x.url = URL.createObjectURL(x.blob); cola.push(x); cola.sort((a, b) => a.n - b.n); await almacen.poner(x); enTanda.delete(c.huella); }
+      } catch { malas++; }
+      copiadas++;
+      pintarLista();
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, uno));
+  copiando--;
+  void leer();
+  pintarLista();
 }
-/** Endereza la foto (solo para verla; el archivo no cambia). */
+
+/* ---------- Leer ---------- */
+/** Endereza la foto (solo para verla). */
 async function girar(x: Foto, g: number) {
   try {
     const i = new Image(); i.src = x.url; await i.decode();
@@ -49,37 +102,36 @@ async function girar(x: Foto, g: number) {
     t.translate(c.width / 2, c.height / 2); t.rotate((g * Math.PI) / 180); t.drawImage(i, -i.naturalWidth / 2, -i.naturalHeight / 2);
     const b = await new Promise<Blob | null>((si) => c.toBlob(si, "image/jpeg", 0.92));
     if (!b) return;
-    URL.revokeObjectURL(x.url); x.url = URL.createObjectURL(b); x.mini = await miniatura(b);
+    const m = document.createElement("canvas"); m.width = 144; m.height = Math.round((c.height * 144) / c.width); m.getContext("2d")!.drawImage(c, 0, 0, m.width, m.height);
+    URL.revokeObjectURL(x.url); x.blob = b; x.url = URL.createObjectURL(b); x.mini = m.toDataURL("image/jpeg", 0.75);
   } catch { /* se queda como venía */ }
 }
-export function subir(fs: FileList | File[]) {
-  const l = [...fs].filter((f) => f.type.startsWith("image/") && !cola.some((x) => x.archivo.name === f.name && x.archivo.size === f.size));
-  if (!l.length) return cola.length ? abrir() : undefined;
-  if (!leyendo) total = 0;
-  total += l.length;
-  resumen = null;
-  l.forEach((archivo) => cola.push({ n: ++serie, archivo, url: URL.createObjectURL(archivo), mini: "", leida: false, id: null, parecidas: [], f: "", h: "", k: "e", vista: false, nota: "", giro: 0 }));
-  void leer();
-  abrir();
-}
 async function leer() {
-  if (leyendo) return;
+  if (leyendo || copiando) return;
   leyendo = true;
-  for (let x; (x = cola.find((y) => !y.leida)); ) {
-    x.mini = await miniatura(x.archivo).catch(() => "");
+  // Que la pantalla no se apague a media lectura.
+  const luz = navigator.wakeLock?.request("screen").catch(() => null);
+  for (let x: Foto | undefined; !copiando && (x = cola.find((y) => !y.leida)); ) {
     pintarLista();
-    try {
-      const gente = delMes(mesDe(S.hoy)).concat(S.datos.asesoras.filter((a) => a.baja && !a.oculta && mesDe(a.baja) < mesDe(S.hoy)));
-      const r = await leerFoto(x.archivo, gente, S.hoy, (id, f) => horarioDia(persona(id), f));
-      Object.assign(x, { id: r.id, parecidas: r.parecidas, f: r.fecha ?? S.sel, h: r.hora ?? "", k: r.k ?? "e", giro: r.giro, nota: r.fecha || r.id == null || !r.hora ? "" : `¿Es del ${corta(S.sel)}?` });
-    } catch { Object.assign(x, { f: S.sel, nota: "No se pudo leer" }); }
-    x.leida = true;
-    if (x.giro) await girar(x, x.giro);
+    const gente = delMes(mesDe(S.hoy)).concat(S.datos.asesoras.filter((a) => a.baja && !a.oculta && mesDe(a.baja) < mesDe(S.hoy)));
+    const una = () => leerFoto(x!.blob, gente, S.hoy, (id, f) => horarioDia(persona(id), f));
+    // Si el lector se cae, arranca de nuevo y prueba otra vez con esa foto.
+    const r = await una().catch(() => { soltar(); return una(); }).catch(() => null);
+    leidas++;
+    // Mientras se leía, Nuria pudo completarla a mano o quitarla.
+    if (x.leida || !cola.includes(x)) continue;
+    const dudas = r?.dudas ?? [], f = r?.fecha ?? S.sel, dia = !r?.fecha || dudas.includes("día");
+    const q = [dudas.includes("nombre") && "el nombre", dudas.includes("hora") && "la hora"].filter(Boolean).join(" y ");
+    Object.assign(x, { id: r?.id ?? null, parecidas: r?.parecidas ?? [], f, h: r?.hora ?? "", k: r?.k ?? "e", nota: q ? `Confirma ${q}${dia ? " y el día" : ""}` : dia ? `¿Es del ${corta(f)}?` : "", leida: true });
+    if (r?.giro) await girar(x, r.giro);
+    guardarFoto(x);
     pintarLista();
-    if (act === x) pintarFoto();
+    if (act === x && !tocada) pintarFoto();
   }
+  void luz?.then((l) => l?.release()).catch(() => {});
   leyendo = false;
-  if (!act && innerWidth >= 900) elegir(cola.find((x) => falta(x)) ?? cola[0]);
+  if (copiando) return;
+  if (!act && innerWidth >= 900) elegir(pendiente() ?? grupos().listas[0]);
   pintarLista();
 }
 
@@ -88,41 +140,49 @@ export function abrir() { if (!on) history.pushState(null, ""); on = true; detal
 /** El botón Atrás del celular regresa a la lista o cierra, sin salir de la app ni perder las fotos. */
 function atras() { if (!on) return; if (detalle && innerWidth < 900) { history.pushState(null, ""); detalle = false; $("fotos").classList.remove("det"); } else salir(); }
 export function cerrar() { if (on) history.back(); }
-function salir() { on = false; if (!cola.length) { soltar(); resumen = null; dias.clear(); act = null; } pintar(); }
+function salir() { on = false; if (!cola.length && !copiando) { soltar(); resumen = null; dias.clear(); act = null; copias = malas = 0; } pintar(); }
+const contar = () => { S.fotos = cola.length; };
 function pintar() {
   const el = $<HTMLElement>("fotos");
   el.classList.toggle("on", on);
   el.inert = !on;
-  S.fotos = cola.length;
+  contar();
   const b = document.querySelector<HTMLElement>("[data-act=fotos]");
-  if (b) b.dataset.n = cola.length ? String(cola.length) : "";
+  if (b) b.dataset.n = S.fotos ? String(S.fotos) : "";
   if (!on) return;
   el.className = `on${resumen ? " res" : detalle ? " det" : ""}`;
   el.innerHTML = resumen ? verResumen() : `<section class="fls"><header><h2>Fotos</h2><button class="ic" data-f="mas" aria-label="Agregar fotos">${I.mas}</button><button class="ic" data-f="cerrar" aria-label="Cerrar">${I.x}</button></header><div class="barra"><i></i></div><div class="fl" id="fl"></div><footer id="ff"></footer></section><section class="fd" id="fd"></section>`;
   if (!resumen) { pintarLista(); pintarFoto(); }
 }
+const fila = (x: Foto) => {
+  const re = repetida(x), q = re ? "" : falta(x);
+  return `<button class="ft${x === act ? " act" : ""}" data-f="ver:${x.n}"><i class="mi" style="background-image:url(${x.mini})"></i><span class="q"><b class="nom">${x.id != null ? esc(titulo(persona(x.id).nombre)) : x.leida ? "Sin nombre" : "Por leer"}</b><small class="${q ? "fal" : ""}">${q ? esc(q) : re || (x.leida ? `${diaTxt(x.f)}, ${x.k === "e" ? "entrada" : "salida"}` : "")}</small></span><b class="ho${fuera(x) ? " mal" : ""}">${hcorta(x.h)}</b><i class="chk ${!x.leida ? (leyendo && x === cola.find((y) => !y.leida) ? "lee" : "esp") : re ? "rep" : q ? "rev" : "si"}">${x.leida ? (q ? "!" : I.ok) : ""}</i></button>`;
+};
 function pintarLista() {
   const el = $<HTMLElement>("fl");
-  S.fotos = cola.length;
+  contar();
   if (!on || !el) return;
-  const y = el.scrollTop, listas = cola.filter(lista), rev = cola.filter((x) => falta(x)), van = total - cola.filter((x) => !x.leida).length, b = document.querySelector<HTMLElement>("#fotos .barra")!;
-  b.classList.toggle("fin", !leyendo);
-  (b.firstElementChild as HTMLElement).style.transform = `scaleX(${total ? Math.max(0.03, van / total) : 0})`;
-  document.querySelector("#fotos h2")!.textContent = leyendo ? `Leyendo ${Math.min(van + 1, total)} de ${total}` : `${cola.length} ${cola.length === 1 ? "foto" : "fotos"}`;
-  el.innerHTML = cola.map((x) => {
-    const q = falta(x);
-    return `<button class="ft${x === act ? " act" : ""}" data-f="ver:${x.n}"><i class="mi"${x.mini ? ` style="background-image:url(${x.mini})"` : ""}></i><span class="q"><b class="nom">${x.id != null ? esc(titulo(persona(x.id).nombre)) : x.leida ? "Sin nombre" : "Leyendo"}</b><small class="${q ? "fal" : ""}">${q ? esc(q) : x.leida ? `${diaTxt(x.f)}, ${x.k === "e" ? "entrada" : "salida"}` : ""}</small></span><b class="ho${fuera(x) ? " mal" : ""}">${hcorta(x.h)}</b><i class="chk ${!x.leida ? "lee" : q ? "rev" : "si"}">${x.leida ? (q ? "!" : I.ok) : ""}</i></button>`;
-  }).join("");
+  const y = el.scrollTop, g = grupos(), b = document.querySelector<HTMLElement>("#fotos .barra")!, total = leidas + g.espera.length;
+  b.classList.toggle("fin", !copiando && !leyendo);
+  (b.firstElementChild as HTMLElement).style.transform = `scaleX(${copiando ? Math.max(0.03, copiadas / porCopiar) : total ? Math.max(0.03, leidas / total) : 0})`;
+  document.querySelector("#fotos h2")!.textContent = copiando ? `Cargando ${copiadas} de ${porCopiar}` : leyendo && g.espera.length ? `Leyendo ${Math.min(leidas + 1, total)} de ${total}` : cola.length ? `${cola.length} ${cola.length === 1 ? "foto" : "fotos"}` : "Sin fotos nuevas";
+  const grupo = (t: string, l: Foto[]) => (l.length ? `<h3>${t} <span>${l.length}</span></h3>${l.map(fila).join("")}` : "");
+  el.innerHTML = (malas && !copiando ? `<p class="av mal"><span>${malas} ${malas === 1 ? "foto no cargó" : "fotos no cargaron"}</span><button data-f="mas">Elegir</button></p>` : "") + (copias ? `<p class="av">${copias} ${copias === 1 ? "repetida descartada" : "repetidas descartadas"}</p>` : "")
+    + grupo("Por revisar", g.rev) + grupo("Listas", g.listas) + grupo("En espera", g.espera)
+    + (g.repes.length ? `<button class="mr" data-f="repes" aria-expanded="${verRepes}">Repetidas <span>${g.repes.length}</span>${I.der}</button>${verRepes ? g.repes.map(fila).join("") : ""}` : "");
   el.scrollTop = y;
-  $<HTMLElement>("ff").innerHTML = `${rev.length ? `<button class="b" data-f="revisar">Revisar ${rev.length}</button>` : ""}<button class="b verde" data-f="guardar" ${listas.length ? "" : "disabled"}>Guardar ${listas.length || ""}</button>`;
+  const solo = !g.rev.length && !g.listas.length && !g.espera.length && !copiando;
+  $<HTMLElement>("ff").innerHTML = `${g.rev.length ? `<button class="b" data-f="revisar">Revisar ${g.rev.length}</button>` : ""}<button class="b verde" data-f="guardar" ${g.listas.length || solo ? "" : "disabled"}>${solo ? "Terminar" : `Guardar ${g.listas.length || ""}`}</button>`;
 }
-function elegir(x?: Foto) { act = x ?? null; if (on && !resumen) { pintarLista(); pintarFoto(); document.querySelector(".ft.act")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); } }
+function elegir(x?: Foto) { act = x ?? null; tocada = false; if (on && !resumen) { pintarLista(); pintarFoto(); document.querySelector(".ft.act")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); } }
+/** Las flechas recorren el grupo de la foto abierta: por revisar, listas, en espera o repetidas. */
+const del = (x: Foto) => Object.values(grupos()).find((l) => l.includes(x)) ?? [x];
 function pintarFoto() {
   const el = $<HTMLElement>("fd"), x = act;
   if (!on || !el) return;
   if (!x) { el.innerHTML = ""; return; }
-  const i = cola.indexOf(x), q = falta(x);
-  el.innerHTML = `<header><button class="ic vol" data-f="volver" aria-label="Volver a la lista">${I.izq}</button><div class="paso"><button class="ic" data-f="paso:-1" aria-label="Foto anterior" ${i ? "" : "disabled"}>${I.izq}</button><span>${i + 1} de ${cola.length}</span><button class="ic" data-f="paso:1" aria-label="Foto siguiente" ${i < cola.length - 1 ? "" : "disabled"}>${I.der}</button></div><button class="ic basura" data-f="quitar" aria-label="Quitar foto">${I.basura}</button></header>
+  const g = del(x), i = g.indexOf(x), q = falta(x);
+  el.innerHTML = `<header><button class="ic vol" data-f="volver" aria-label="Volver a la lista">${I.izq}</button><div class="paso"><button class="ic" data-f="paso:-1" aria-label="Foto anterior" ${i ? "" : "disabled"}>${I.izq}</button><span>${i + 1} de ${g.length}</span><button class="ic" data-f="paso:1" aria-label="Foto siguiente" ${i < g.length - 1 ? "" : "disabled"}>${I.der}</button></div><button class="ic basura" data-f="quitar" aria-label="Quitar foto">${I.basura}</button></header>
   <div class="visor" id="visor"><img src="${x.url}" alt="Foto de la marca" draggable="false"></div>
   <form id="ffoto" novalidate>${q ? `<p class="fal">${esc(q)}</p>` : ""}
     <label class="f"><span>Nombre</span>${elige("xn", "personas", x.id != null ? String(x.id) : "", `data-f="${x.f || S.hoy}" data-par="${x.parecidas.join(",")}"`)}</label>
@@ -172,18 +232,20 @@ export function iniciar() {
   // En la compu también se pueden arrastrar las fotos a la ventana.
   addEventListener("popstate", atras);
   addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
-  addEventListener("drop", (e) => { if (e.dataTransfer?.files.length) { e.preventDefault(); subir(e.dataTransfer.files); } });
+  addEventListener("drop", (e) => { if (e.dataTransfer?.files.length) { e.preventDefault(); void subir([...e.dataTransfer.files]); } });
 }
+/** Al abrir la app: si quedaron fotos pendientes, vuelven y se siguen leyendo. */
+export async function continuar() { await recordar(); if (!cola.length) return; pintar(); void leer(); }
 
 /* ---------- Acciones ---------- */
-function quitar(x: Foto) { URL.revokeObjectURL(x.url); if (!x.leida) total--; cola = cola.filter((y) => y !== x); }
+function quitar(...l: Foto[]) { l.forEach((x) => URL.revokeObjectURL(x.url)); cola = cola.filter((y) => !l.includes(y)); void almacen.sacar(l.map((x) => x.huella)); }
 /** Pasa a la siguiente que falta; si no hay, vuelve a la lista. */
-function seguir(i: number) {
-  const s = [...cola.slice(i), ...cola.slice(0, i)].find((x) => falta(x));
+function seguir(n: number) {
+  const l = grupos().rev, s = l.find((x) => x.n > n) ?? l[0];
   if (s) return elegir(s);
   detalle = false;
   $("fotos").classList.remove("det");
-  elegir(innerWidth >= 900 ? cola[Math.min(i, cola.length - 1)] : undefined);
+  elegir(innerWidth >= 900 ? cola.find((x) => x.n >= n) ?? cola[0] : undefined);
 }
 export function listo() {
   const x = act!, mal = (id: string, t: string) => { const c = $(id); c.classList.add("mal"); c.focus(); avisar(t); };
@@ -192,17 +254,24 @@ export function listo() {
   if (!h) return mal("xh", "Escribe la hora");
   if (!f || f > S.hoy) return mal("xf", "Elige el día");
   Object.assign(x, { id: +$("xn").value, k, h, f, nota: "", vista: true, leida: true });
-  seguir(cola.indexOf(x) + 1);
+  guardarFoto(x);
+  seguir(x.n);
 }
 function guardar() {
-  const l = cola.filter(lista);
-  if (!l.length) return;
-  l.forEach((x) => { dias.add(x.f); quitar(x); });
+  const { listas: l, repes } = grupos();
+  if (!l.length && !repes.length) return cola.length ? undefined : cerrar();
+  const van = [...l, ...repes];
+  van.forEach((x) => dias.add(x.f));
+  quitar(...van);
+  const nuevas = van.map((x) => ({ huella: x.huella, id: x.id!, f: x.f, h: x.h, k: x.k, t: Date.now() }));
+  nuevas.forEach((x) => hechas.set(x.huella, x));
+  void almacen.anotar(nuevas);
+  copias = 0; verRepes = false;
   if (act && !cola.includes(act)) act = null;
   if (!cola.length) { resumen = new Set(dias); detalle = false; }
-  cambiar(`${l.length} ${l.length === 1 ? "marca guardada" : "marcas guardadas"}`, () => l.forEach((x) => ponMarca(persona(x.id!), x.f, x.k, x.h)));
+  if (l.length) cambiar(`${l.length} ${l.length === 1 ? "marca guardada" : "marcas guardadas"}`, () => l.forEach((x) => ponMarca(persona(x.id!), x.f, x.k, x.h)));
   pintar();
-  if (!resumen && innerWidth >= 900) elegir(cola.find((x) => falta(x)) ?? cola[0]);
+  if (!resumen && innerWidth >= 900) elegir(pendiente() ?? cola[0]);
 }
 export function clic(x: string) {
   const [k, v] = x.split(":");
@@ -211,16 +280,17 @@ export function clic(x: string) {
     case "mas": return $("subefotos").click();
     case "ver": detalle = true; $("fotos").classList.add("det"); return elegir(cola.find((y) => y.n === +v));
     case "volver": detalle = false; $("fotos").classList.remove("det"); return;
-    case "paso": return elegir(cola[cola.indexOf(act!) + +v] ?? act!);
-    case "revisar": detalle = true; $("fotos").classList.add("det"); return elegir(cola.find((y) => falta(y)));
-    case "quitar": { const i = cola.indexOf(act!); quitar(act!); if (!cola.length) return cerrar(); return elegir(cola[Math.min(i, cola.length - 1)]); }
-    case "es": poner($<HTMLButtonElement>("xn"), v); return $("xh").focus();
+    case "paso": { const g = del(act!); return elegir(g[g.indexOf(act!) + +v] ?? act!); }
+    case "repes": verRepes = !verRepes; return pintarLista();
+    case "revisar": detalle = true; $("fotos").classList.add("det"); return elegir(pendiente());
+    case "quitar": { const g = del(act!), i = g.indexOf(act!), s = g[i + 1] ?? g[i - 1]; quitar(act!); if (!cola.length) return cerrar(); if (s) return elegir(s); return seguir(act!.n); }
+    case "es": tocada = true; poner($<HTMLButtonElement>("xn"), v); return $("xh").focus();
     case "guardar": return guardar();
     case "quitaf": { const [id, f, m] = x.slice(7).split(":"), y = document.querySelector("#fotos .fl")!.scrollTop; cambiar("Falta quitada", () => { (S.datos.autos ??= {})[claveFalta(persona(id), f, m as "e" | "s")] = ""; }); pintar(); document.querySelector("#fotos .fl")!.scrollTop = y; return; }
     case "ir": { const [id, f, m] = x.slice(3).split(":"); salir(); history.back(); return irAMarca(+id, f, m as "e" | "s"); }
   }
 }
-export const escribe = (t: HTMLElement) => t.classList.remove("mal");
+export const escribe = (t: HTMLElement) => { tocada = true; t.classList.remove("mal"); };
 
 /* ---------- Al terminar: tardías, salidas antes y quién no marcó ---------- */
 function verResumen() {

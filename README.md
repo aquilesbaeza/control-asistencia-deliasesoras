@@ -28,6 +28,7 @@ App web para llevar las marcas, visitas y el reporte mensual de las deliasesoras
 | `lib/cliente/app.ts` | Clics, teclado y arranque |
 | `lib/cliente/exportar.ts` | Datos de cada Excel |
 | `lib/cliente/fotos.ts` | Subir, revisar y guardar marcas desde fotos |
+| `lib/cliente/almacen.ts` | Copia de las fotos en el dispositivo hasta guardar su marca; detecta copias exactas |
 | `lib/lectura` | Lector de texto en el navegador (PP-OCRv6 con ONNX Runtime) y cómo se interpreta |
 | `lib/excel.ts` | Formato de los Excel |
 | `app/api` | Guardado en Vercel Blob y generación de Excel |
